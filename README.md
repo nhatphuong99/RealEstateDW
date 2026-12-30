@@ -61,7 +61,7 @@ This project builds a self-serve analytics layer on top of raw listing data from
 
 - **Ingests** real estate listings from two sources: a one-time bulk seed dataset and a continuous hourly web crawl.
 - **Parses** messy, free-text HTML (mixed price formats, inconsistent area notation, missing fields) into structured records using Spark.
-- **Tracks price history over time** with Slowly Changing Dimensions (SCD Type 2) — every price change on a listing is preserved as a new version, not overwritten.
+- **Tracks price history over time** with Slowly Changing Dimensions (SCD Type 2) — when a listing is loaded again with a changed price, area or status, the change is kept as a new version, not overwritten.
 - **Models** the cleaned data into a Kimball-style star schema optimized for analytical queries.
 - **Automates** the entire pipeline end-to-end with Apache Airflow, including self-healing crash recovery.
 - **Visualizes** results in a 3-tab, 13-card Metabase dashboard with interactive region maps, price trends, and distribution breakdowns.
@@ -169,7 +169,7 @@ Numbers from the latest full local pipeline run (snapshot from mid-September 202
 | Tracked listings (current, in scope) | **~243.8K** |
 | City-wide average price/m² | **165.39M VND** |
 | City-wide median price/m² | **126.19M VND** |
-| Listings with 2+ tracked price versions (SCD2 caught a real price change) | **6,000+** |
+| Listings with 2+ tracked versions (996 of them changed price) | **6,000+** |
 | Parse success rate | **100%** (zero records in `parse_quarantine` to date) |
 | Avg. DAG 2 hourly run duration (no retries) | **~50 minutes** |
 | Crawl throughput (1-week idle-state stress test) | **10,000+ new URLs** discovered via continuous hourly crawling |

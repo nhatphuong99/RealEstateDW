@@ -61,7 +61,7 @@ Project này xây dựng một tầng phân tích tự phục vụ (self-serve a
 
 - **Thu thập** tin đăng bất động sản từ 2 nguồn: một bộ dữ liệu nạp 1 lần ban đầu (không public) và một luồng crawl trực tiếp chạy liên tục theo giờ.
 - **Parse** HTML tự do, lộn xộn (nhiều định dạng giá khác nhau, cách ghi diện tích không nhất quán, thiếu trường dữ liệu) thành bản ghi có cấu trúc bằng Spark.
-- **Theo dõi lịch sử giá theo thời gian** bằng kỹ thuật Slowly Changing Dimension (SCD Type 2) — mỗi lần giá 1 tin thay đổi được lưu thành 1 phiên bản mới, không ghi đè lên bản cũ.
+- **Theo dõi lịch sử giá theo thời gian** bằng kỹ thuật Slowly Changing Dimension (SCD Type 2) — khi một tin được nạp lại với giá, diện tích hoặc trạng thái khác, thay đổi đó được lưu thành 1 phiên bản mới, không ghi đè lên bản cũ.
 - **Mô hình hóa** dữ liệu đã sạch thành star schema kiểu Kimball, tối ưu cho truy vấn phân tích.
 - **Tự động hóa** toàn bộ pipeline end-to-end bằng Apache Airflow, có cơ chế tự phục hồi khi crash.
 - **Trực quan hóa** kết quả qua dashboard Metabase gồm 3 tab, 13 card, có bản đồ khu vực tương tác, xu hướng giá theo thời gian và phân bố theo loại hình.
@@ -169,7 +169,7 @@ Số liệu từ lần chạy đầy đủ gần nhất trong môi trường loc
 | Tổng số tin đang theo dõi (còn hiệu lực, trong phạm vi) | **~243,8K** |
 | Giá trung bình/m² toàn TP.HCM | **165,39 triệu/m²** |
 | Giá trung vị/m² toàn TP.HCM | **126,19 triệu/m²** |
-| Số tin có từ 2 phiên bản giá trở lên (SCD2 bắt được thay đổi giá thật) | **6.000+** |
+| Số tin có từ 2 phiên bản trở lên (trong đó 996 tin đổi giá) | **6.000+** |
 | Tỷ lệ parse thành công | **100%** (chưa có bản ghi nào trong `parse_quarantine`) |
 | Thời gian chạy trung bình 1 lần DAG 2 hourly (không retry) | **~50 phút** |
 | Thông lượng crawl (stress test 1 tuần treo máy) | **10.000+ URL mới** được phát hiện qua crawl hourly liên tục |
