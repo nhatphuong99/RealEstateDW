@@ -18,7 +18,7 @@
 
 ## Demo & Số liệu chính
 
-- **Hơn 243K** tin đăng trong lần chạy đầy đủ gần nhất
+- **245K** tin đăng trong snapshot gần nhất của pipeline
 - **SCD Type 2** lưu lịch sử, với **hơn 2.000** tin có thay đổi thật (trong đó 996 tin đổi giá)
 - **4 Airflow DAG** cho các tầng Bronze, Silver và Gold
 - **3 tab dashboard** và **13 card Metabase** cho phân tích khu vực, xu hướng và phân bố
@@ -162,13 +162,13 @@ Hệ thống theo **kiến trúc Medallion** (Bronze → Silver → Gold), toàn
 
 ## Kết quả & Số liệu thực tế
 
-Số liệu từ lần chạy đầy đủ gần nhất trong môi trường local (snapshot giữa tháng 9/2026; kết quả crawler thay đổi khi có tin mới):
+Số liệu từ snapshot gần nhất trong môi trường local (crawl đến 04/10/2026; kết quả crawler thay đổi khi có tin mới). Giá chỉ tính trên tin bán, vì giá thuê tính theo m² mỗi tháng:
 
 | Chỉ số | Giá trị |
 |---|---|
-| Tổng số tin đang theo dõi (còn hiệu lực, trong phạm vi) | **~243,8K** |
-| Giá trung bình/m² toàn TP.HCM | **165,39 triệu/m²** |
-| Giá trung vị/m² toàn TP.HCM | **126,19 triệu/m²** |
+| Tổng số tin đang theo dõi (bán và thuê, trong phạm vi) | **245.000** |
+| Giá trung bình/m² toàn TP.HCM (tin bán) | **176,3 triệu/m²** |
+| Giá trung vị/m² toàn TP.HCM (tin bán) | **132,53 triệu/m²** |
 | Số tin có thay đổi thật (trong đó 996 tin đổi giá) | **2.000+** |
 | Tỷ lệ parse thành công | **100%** (chưa có bản ghi nào trong `parse_quarantine`) |
 | Thời gian chạy trung bình 1 lần DAG 2 hourly (không retry) | **~50 phút** |
@@ -176,15 +176,15 @@ Số liệu từ lần chạy đầy đủ gần nhất trong môi trường loc
 
 **Phân bố theo loại hình BĐS** (tin trong phạm vi):
 
-| Loại hình | Số tin | Giá TB/m² |
+| Loại hình | Số tin (bán và thuê) | Giá TB/m² (tin bán) |
 |---|---|---|
-| Nhà mặt tiền | 91.283 | ~230 triệu |
-| Biệt thự, nhà liền kề | 14.369 | ~153 triệu |
-| Nhà trong hẻm | 128.352 | ~126 triệu |
-| Phòng trọ, nhà trọ | 3.991 | ~75 triệu |
-| Căn hộ chung cư | 5.793 | ~38 triệu |
+| Nhà mặt tiền | 91.743 | ~253 triệu |
+| Biệt thự, nhà liền kề | 14.515 | ~173 triệu |
+| Nhà trong hẻm | 128.783 | ~131 triệu |
+| Phòng trọ, nhà trọ | 4.066 | ~93 triệu |
+| Căn hộ chung cư | 5.893 | ~67 triệu |
 
-**Tỷ lệ loại tin:** 93,79% Cần bán · 6,21% Cho thuê
+**Tỷ lệ loại tin:** 93,71% Cần bán · 6,29% Cho thuê
 
 ## Điểm nhấn kỹ thuật
 
@@ -204,6 +204,8 @@ Số liệu từ lần chạy đầy đủ gần nhất trong môi trường loc
 
 Xây dựng trên Metabase — 3 tab, 13 card, dùng chung 1 view báo cáo (`gold.vw_fact_report`) để mọi câu hỏi đều nhất quán logic lọc.
 
+Giá bán và giá thuê không bao giờ được tính trung bình chung: các card giá dùng filter loại tin bắt buộc, chỉ chọn một giá trị (mặc định Cần bán); các card đếm tin dùng một filter riêng, không bắt buộc.
+
 | Tab | Nội dung |
 |---|---|
 | **Tổng quan** | Tổng số tin đang theo dõi, giá trung bình/trung vị/m² toàn thành phố, bản đồ khu vực tương tác theo Phường và theo Quận |
@@ -214,25 +216,19 @@ Xây dựng trên Metabase — 3 tab, 13 card, dùng chung 1 view báo cáo (`go
 
 ![Tab Tổng quan — số liệu và bản đồ giá khu vực](assets/dashboard/01_overview_summary.png)
 
-**Xu hướng — giá TB/m² theo tháng, theo loại hình BĐS:**
+**Xu hướng — giá TB/m² theo tháng, theo loại hình BĐS (tháng 10 chỉ có dữ liệu mấy ngày đầu tháng):**
 
-![Xu hướng giá theo tháng theo loại hình BĐS](assets/dashboard/02_trend_by_property_type.png)
+![Xu hướng giá bán theo tháng theo loại hình BĐS](assets/dashboard/02_trend_by_property_type.png)
 
-**Theo khu vực — Top 10 Phường/Xã giá thấp nhất (sau sáp nhập):**
+**Theo khu vực — Top 10 Phường/Xã giá cao nhất và thấp nhất (sau sáp nhập):**
 
-![Bảng Top 10 Phường/Xã giá thấp nhất](assets/dashboard/03_top10_cheapest_wards.png)
+![Top 10 Phường/Xã giá cao nhất và thấp nhất](assets/dashboard/03_top10_wards.png)
 
-**Theo khu vực — Top 10 Phường/Xã giá cao nhất:**
+> Phường đắt nhất, **Phường Sài Gòn** (Quận 1 cũ), giá bán trung bình **~792 triệu/m²** — hơn 4 lần giá trung bình toàn thành phố — trong khi 10 Phường/Xã rẻ nhất có từ 5 tin trở lên (chủ yếu các vùng ngoại thành cũ như Củ Chi, Bến Cát) dưới 16 triệu/m². Khoảng cách hơn 110 lần giữa phường đắt nhất và xã rẻ nhất minh họa rõ vì sao phân tích cần chi tiết đến cấp Phường/Xã thay vì chỉ dừng ở cấp Quận/Thành phố.
 
-![Bảng Top 10 Phường/Xã giá cao nhất](assets/dashboard/04_top10_highest_wards.png)
+**Phân bố — theo loại hình BĐS, tỷ lệ bán/cho thuê và giá TB/m² theo loại hình BĐS:**
 
-> Phường đắt nhất, **Phường Sài Gòn** (Quận 1 cũ), giá trung bình **~662 triệu/m²** — hơn 4 lần giá trung bình toàn thành phố — trong khi 10 Phường/Xã rẻ nhất (chủ yếu các huyện ngoại thành cũ như Củ Chi, Bến Cát) dưới 14 triệu/m². Khoảng cách ~47 lần trong cùng 1 địa giới hành chính minh họa rõ vì sao phân tích cần chi tiết đến cấp Phường/Xã thay vì chỉ dừng ở cấp Quận/Thành phố.
-
-**Phân bố — theo loại hình BĐS và tỷ lệ bán/cho thuê:**
-![Phân bố theo loại hình BĐS và tỷ lệ bán/cho thuê](assets/dashboard/05_distribution_and_split.png)
-
-**Phân bố — giá trung bình/m² theo loại hình BĐS:**
-![Giá trung bình/m² theo loại hình BĐS](assets/dashboard/06_avg_price_by_property_type.png)
+![Phân bố theo loại hình BĐS, tỷ lệ bán/cho thuê và giá trung bình theo loại hình](assets/dashboard/04_distribution_and_price_by_type.png)
 
 ## Tầng Analytics
 

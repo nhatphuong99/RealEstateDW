@@ -6,10 +6,17 @@
 --
 -- Field Filters (keep these names consistent everywhere):
 --   {{ngay_dang}}       -> posted_date        -> Date range
---   {{loai_tin}}        -> listing_type       -> Dropdown
+--   {{loai_tin}}        -> listing_type       -> Dropdown (two dashboard filters, see below)
 --   {{loai_hinh_bds}}   -> property_type_name -> Dropdown
 --   {{khu_vuc_phuong}}  -> ward_new_map_key   -> Dropdown
 --   {{khu_vuc_quan}}    -> district_old_map_key -> Dropdown
+--
+-- Listing type: sale price is VND/m², rent is VND/m²/month, so they must never be averaged together.
+-- This is enforced by Metabase settings, not by the SQL below:
+--   Filter "Loại tin (giá)"      -> price cards 2-9 and 13: single value, "Always require a value" ON,
+--                                   default 'Cần bán' (set on the dashboard filter AND on each card's variable)
+--   Filter "Loại tin (số lượng)" -> count cards 1, 10, 11: single value, optional, no default (= all listings)
+--   Card 12 has no listing-type filter: it shows the sale/rent split itself
 --
 -- Standard filter set (every price-related card):
 --   price_is_negotiable = FALSE, price_is_outlier = FALSE,
@@ -229,7 +236,6 @@ SELECT listing_type,
 FROM gold.vw_fact_report
 WHERE is_current = TRUE
 [[ AND {{ngay_dang}} ]]
-[[ AND {{loai_tin}} ]]
 [[ AND {{loai_hinh_bds}} ]]
 [[ AND {{khu_vuc_quan}} ]]
 GROUP BY listing_type

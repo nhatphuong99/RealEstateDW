@@ -18,7 +18,7 @@ This personal data engineering project turns Vietnamese real estate listing page
 
 ## Demo & Key Metrics
 
-- **243K+** in-scope listings in the latest full pipeline run
+- **245K** in-scope listings in the latest pipeline snapshot
 - **SCD Type 2** history with **2,000+** listings whose data really changed (996 of them changed price)
 - **4 Airflow DAGs** across Bronze, Silver, and Gold layers
 - **3 dashboard tabs** and **13 Metabase cards** for regional, trend, and distribution analysis
@@ -162,13 +162,13 @@ The system follows a **Medallion Architecture** (Bronze → Silver → Gold), fu
 
 ## Results & Metrics
 
-Numbers from the latest full local pipeline run (snapshot from mid-September 2026; crawler results change as new listings are collected):
+Numbers from the latest local pipeline snapshot (crawled up to 2026-10-04; crawler results change as new listings are collected). Prices cover for-sale listings only, because rent is priced per m² per month:
 
 | Metric | Value |
 |---|---|
-| Tracked listings (current, in scope) | **~243.8K** |
-| City-wide average price/m² | **165.39M VND** |
-| City-wide median price/m² | **126.19M VND** |
+| Tracked listings (sale and rent, in scope) | **245,000** |
+| City-wide average price/m² (for sale) | **176.3M VND** |
+| City-wide median price/m² (for sale) | **132.53M VND** |
 | Listings with a real tracked change (996 of them changed price) | **2,000+** |
 | Parse success rate | **100%** (zero records in `parse_quarantine` to date) |
 | Avg. DAG 2 hourly run duration (no retries) | **~50 minutes** |
@@ -176,15 +176,15 @@ Numbers from the latest full local pipeline run (snapshot from mid-September 202
 
 **Property type breakdown** (in-scope listings):
 
-| Property Type | Count | Avg. price/m² |
+| Property Type | Count (sale and rent) | Avg. price/m² (for sale) |
 |---|---|---|
-| Frontage house (Nhà mặt tiền) | 91,283 | ~230M VND |
-| Villa / townhouse (Biệt thự, nhà liền kề) | 14,369 | ~153M VND |
-| Alley house (Nhà trong hẻm) | 128,352 | ~126M VND |
-| Rental room (Phòng trọ, nhà trọ) | 3,991 | ~75M VND |
-| Apartment (Căn hộ chung cư) | 5,793 | ~38M VND |
+| Frontage house (Nhà mặt tiền) | 91,743 | ~253M VND |
+| Villa / townhouse (Biệt thự, nhà liền kề) | 14,515 | ~173M VND |
+| Alley house (Nhà trong hẻm) | 128,783 | ~131M VND |
+| Rental room (Phòng trọ, nhà trọ) | 4,066 | ~93M VND |
+| Apartment (Căn hộ chung cư) | 5,893 | ~67M VND |
 
-**Listing type split:** 93.79% for sale (Cần bán) · 6.21% for rent (Cho thuê)
+**Listing type split:** 93.71% for sale (Cần bán) · 6.29% for rent (Cho thuê)
 
 ## Engineering Highlights
 
@@ -204,6 +204,8 @@ Numbers from the latest full local pipeline run (snapshot from mid-September 202
 
 Built in Metabase — 3 tabs, 13 cards, backed by a single reporting view (`gold.vw_fact_report`) so every question shares consistent filtering logic.
 
+Sale and rent prices are never averaged together: the price cards use a required, single-value listing-type filter (default: for sale), while the count cards use a separate optional one.
+
 | Tab | Contents |
 |---|---|
 | **Overview** | Total tracked listings, city-wide average/median price per m², interactive region maps by ward and by district |
@@ -214,25 +216,19 @@ Built in Metabase — 3 tabs, 13 cards, backed by a single reporting view (`gold
 
 ![Overview tab — totals and region price map](assets/dashboard/01_overview_summary.png)
 
-**Trends — monthly average price/m² by property type:**
+**Trends — monthly average price/m² by property type (October covers only the first days of the month):**
 
-![Monthly price trend by property type](assets/dashboard/02_trend_by_property_type.png)
+![Monthly for-sale price trend by property type](assets/dashboard/02_trend_by_property_type.png)
 
-**By Region — 10 cheapest wards, post-merger boundaries:**
+**By Region — 10 most and 10 least expensive wards, post-merger boundaries:**
 
-![Top 10 cheapest wards table](assets/dashboard/03_top10_cheapest_wards.png)
+![Top 10 highest and lowest priced wards](assets/dashboard/03_top10_wards.png)
 
-**By Region — 10 most expensive wards:**
+> The priciest ward, **Phường Sài Gòn** (former District 1), averages **~792M VND/m²** for sale — over 4x the citywide average — while the 10 cheapest wards with at least 5 listings (mostly ex-rural areas like Củ Chi, Bến Cát) sit below 16M VND/m². The gap of more than 110x between the top and bottom wards is a good illustration of why ward-level granularity matters for this kind of analysis.
 
-![Top 10 most expensive wards table](assets/dashboard/04_top10_highest_wards.png)
+**Distribution — listings by property type, sale-vs-rent split, and average price/m² by property type:**
 
-> The priciest ward, **Phường Sài Gòn** (former District 1), averages **~662M VND/m²** — over 4x the citywide average — while the 10 cheapest wards (mostly ex-rural districts like Củ Chi, Bến Cát) sit below 14M VND/m². That ~47x spread across a single administrative area is a good illustration of why ward-level granularity matters for this kind of analysis.
-
-**Distribution — by property type and sale-vs-rent split:**
-![Property type distribution and sale/rent donut chart](assets/dashboard/05_distribution_and_split.png)
-
-**Distribution — average price/m² by property type:**
-![Average price per m² by property type](assets/dashboard/06_avg_price_by_property_type.png)
+![Property type distribution, sale/rent split and average price by property type](assets/dashboard/04_distribution_and_price_by_type.png)
 
 ## Analytics Layer
 
