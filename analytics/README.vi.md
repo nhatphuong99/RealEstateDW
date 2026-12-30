@@ -92,9 +92,9 @@ Yêu cầu: PostgreSQL 16 đã có `gold.vw_fact_report` và `pipeline.run_state
    $env:PGCLIENTENCODING = 'UTF8'
    psql "$env:POSTGRES_DW_DSN_LOCAL" -v ON_ERROR_STOP=1 -f analytics/sql/01_create_base_views.sql
    ```
-2. **Kiểm bất biến:** chạy `qa/02_invariants.sql`; kỳ vọng 4 truy vấn đều trả 0 dòng.
+2. **Kiểm bất biến:** chạy `qa/invariants.sql`; kỳ vọng 4 truy vấn đều trả 0 dòng.
 3. **Metabase:** sync schema; với mỗi card, tạo Native query từ file trong `sql/cards/`, map Field Filter theo chú thích đầu file, nối bộ lọc dashboard và đặt giá trị mặc định theo [`docs/metrics.md`](docs/metrics.md) mục 4. Q1 CARD 3 cần bản đồ phường (GeoJSON) đã đăng ký trong Metabase.
-4. **Kiểm chéo bằng pandas** (tùy chọn): xuất `latest_ready.csv` và `median_by_group.csv` từ DataGrip vào `analytics/qa/_out/`, rồi chạy `python analytics\qa\recompute_median.py`; dòng cuối phải là "KẾT QUẢ: KHỚP".
+4. **Kiểm chéo bằng pandas** (tùy chọn): chạy 2 khối của `qa/export_for_pandas.sql` trong DataGrip, xuất thành `latest_ready.csv` và `median_by_group.csv` vào `analytics/qa/_out/` (tự tạo thư mục, git bỏ qua thư mục này), rồi chạy `python analytics\qa\recompute_median.py`; dòng cuối phải là "RESULT: MATCH" (khớp).
 
 Đã kiểm gì và kiểm thế nào: [`docs/qa.md`](docs/qa.md).
 
@@ -117,7 +117,8 @@ analytics/
   docs/    metrics.md, data_dictionary.md, qa.md
   sql/     01_create_base_views.sql
     cards/ q1 ... q7 (SQL từng card Metabase)
-  qa/      01_ ... 06_*.sql, q5_sizing.sql, q5_qa.sql, recheck_flags_q1.sql,
+  qa/      invariants.sql, reconcile.sql, export_for_pandas.sql,
+           q5_sizing.sql, q5_qa.sql, recheck_flags_q1.sql,
            recompute_median.py, recompute_q2_cell.py
   assets/dashboard/   7 ảnh chốt dashboard
 ```

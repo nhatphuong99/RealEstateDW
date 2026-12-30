@@ -36,7 +36,7 @@ step1 AS (
             ELSE 'hcm_old'
         END AS region_group,
         -- area_m2 / (length_m x width_m), only for plausible dimensions:
-        -- length x width < 20 m2 is treated as unreliable (e.g. 1 x 1), see qa/06_r7_diagnose.sql
+        -- length x width < 20 m2 is treated as unreliable (e.g. 1 x 1), see rule R7 in docs/metrics.md section 3
         CASE
             WHEN l.length_m > 0 AND l.width_m > 0 AND l.length_m * l.width_m >= 20
                 THEN l.area_m2 / (l.length_m * l.width_m)

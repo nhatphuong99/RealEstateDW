@@ -4,6 +4,8 @@
 
 Back to the main project README (Data Engineering pipeline): [../README.md](../README.md)
 
+> Data snapshot: crawled up to 2026-10-04; figures measured on 2026-10-12 over 245,000 listings. All numbers come from [`docs/metrics.md`](docs/metrics.md) section 5.
+
 ## 1. Overview
 
 RealEstateDW crawls listings from alonhadat.com.vn into a Medallion warehouse (Bronze, Silver, Gold). Gold is clean but does not yet answer BI questions: price per m² by area, how much more a frontage house costs than an alley house, rental yield, and how far the data can be trusted.
@@ -89,9 +91,9 @@ Requirements: PostgreSQL 16 with `gold.vw_fact_report` and `pipeline.run_state`;
    $env:PGCLIENTENCODING = 'UTF8'
    psql "$env:POSTGRES_DW_DSN_LOCAL" -v ON_ERROR_STOP=1 -f analytics/sql/01_create_base_views.sql
    ```
-2. **Check invariants:** run `qa/02_invariants.sql`; all 4 queries should return 0 rows.
+2. **Check invariants:** run `qa/invariants.sql`; all 4 queries should return 0 rows.
 3. **Metabase:** sync the schema; for each card, create a Native query from its file in `sql/cards/`, map the Field Filters as described at the top of the file, connect the dashboard filters and set defaults per [`docs/metrics.md`](docs/metrics.md) section 4. Q1 CARD 3 needs the ward map (GeoJSON) registered in Metabase.
-4. **Cross-check with pandas** (optional): export `latest_ready.csv` and `median_by_group.csv` from DataGrip into `analytics/qa/_out/`, then run `python analytics\qa\recompute_median.py`; the last line should read "KẾT QUẢ: KHỚP" (match).
+4. **Cross-check with pandas** (optional): run the 2 blocks of `qa/export_for_pandas.sql` in DataGrip and export them as `latest_ready.csv` and `median_by_group.csv` into `analytics/qa/_out/` (create the folder; it is git-ignored), then run `python analytics\qa\recompute_median.py`; the last line should read "RESULT: MATCH".
 
 What was checked and how: [`docs/qa.md`](docs/qa.md).
 
@@ -114,7 +116,8 @@ analytics/
   docs/    metrics.md, data_dictionary.md, qa.md
   sql/     01_create_base_views.sql
     cards/ q1 ... q7 (SQL of each Metabase card)
-  qa/      01_ ... 06_*.sql, q5_sizing.sql, q5_qa.sql, recheck_flags_q1.sql,
+  qa/      invariants.sql, reconcile.sql, export_for_pandas.sql,
+           q5_sizing.sql, q5_qa.sql, recheck_flags_q1.sql,
            recompute_median.py, recompute_q2_cell.py
   assets/dashboard/   7 screenshots
 ```

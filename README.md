@@ -19,7 +19,7 @@ This personal data engineering project turns Vietnamese real estate listing page
 ## Demo & Key Metrics
 
 - **243K+** in-scope listings in the latest full pipeline run
-- **SCD Type 2** price history with **6,000+** listings having multiple tracked versions
+- **SCD Type 2** history with **2,000+** listings whose data really changed (996 of them changed price)
 - **4 Airflow DAGs** across Bronze, Silver, and Gold layers
 - **3 dashboard tabs** and **13 Metabase cards** for regional, trend, and distribution analysis
 
@@ -169,7 +169,7 @@ Numbers from the latest full local pipeline run (snapshot from mid-September 202
 | Tracked listings (current, in scope) | **~243.8K** |
 | City-wide average price/m² | **165.39M VND** |
 | City-wide median price/m² | **126.19M VND** |
-| Listings with 2+ tracked versions (996 of them changed price) | **6,000+** |
+| Listings with a real tracked change (996 of them changed price) | **2,000+** |
 | Parse success rate | **100%** (zero records in `parse_quarantine` to date) |
 | Avg. DAG 2 hourly run duration (no retries) | **~50 minutes** |
 | Crawl throughput (1-week idle-state stress test) | **10,000+ new URLs** discovered via continuous hourly crawling |
@@ -236,7 +236,7 @@ Built in Metabase — 3 tabs, 13 cards, backed by a single reporting view (`gold
 
 ## Analytics Layer
 
-The pipeline above is extended with a read-only analytics layer for BI use: three PostgreSQL views in the `analytics` schema (built only on Gold, no changes to Silver, Gold or the DAGs) and a 7-tab Metabase dashboard covering price levels, frontage premium, gross yield, area discount, price changes, data reliability and weekly stability. The 3-tab, 13-card dashboard above is unchanged. This part has its own README: see [`analytics/`](analytics/README.md) (Vietnamese).
+The pipeline above is extended with a read-only analytics layer for BI use: three PostgreSQL views in the `analytics` schema (built only on Gold, no changes to Silver, Gold or the DAGs) and a 7-tab Metabase dashboard covering price levels, frontage premium, gross yield, area discount, price changes, data reliability and weekly stability. The 3-tab, 13-card dashboard above is unchanged. This part has its own README: see [`analytics/`](analytics/README.md).
 
 ## Orchestration
 
@@ -290,6 +290,8 @@ RealEstateDW/
 │       ├── etl_silver_to_gold.sql
 │       ├── validate_gold_load.sql
 │       └── diagnose_gold_join_loss.sql
+│
+├── tests/                  # Unit tests (pytest)
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile               # Airflow 3.3.0 + Java + JDBC driver

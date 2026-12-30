@@ -13,9 +13,9 @@ and must stay free of config/I/O imports.
 Each dict maps a URL slug (used to build alonhadat.com.vn URLs) to the
 exact label the site displays in listing HTML (used to filter
 ParsedListing.listing_type / .property_type into scope). Keeping both
-representations in one place avoids the failure mode already logged once
-in error_log.md, where the crawl-side slug list and the parse-side scope
-filter drifted out of sync after only one of the two was updated.
+representations in one place avoids a bug that already happened once:
+the crawl-side slug list and the parse-side scope filter drifted out of
+sync after only one of the two was updated.
 """
 
 LISTING_TYPE_SLUG_TO_LABEL: dict[str, str] = {

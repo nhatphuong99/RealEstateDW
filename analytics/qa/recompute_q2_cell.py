@@ -36,15 +36,15 @@ def main() -> int:
     ]
     stats = cell.groupby("property_type_name")["price_per_m2_vnd"].agg(n="count", median="median")
     if set(stats.index) != {TYPE_FRONT, TYPE_ALLEY}:
-        print("Ô không đủ cả hai loại hình, kiểm lại WARD và AREA_BAND:", list(stats.index))
+        print("The cell does not have both property types, check WARD and AREA_BAND:", list(stats.index))
         return 1
 
     for name, row in stats.iterrows():
-        print(f"{name}: n={int(row['n'])}, median={row['median'] / 1e6:.2f} triệu/m²")
+        print(f"{name}: n={int(row['n'])}, median={row['median'] / 1e6:.2f} million VND/m2")
     premium = stats.loc[TYPE_FRONT, "median"] / stats.loc[TYPE_ALLEY, "median"] - 1
     print(f"Premium = {100 * premium:.1f}%")
     enough = bool((stats["n"] >= MIN_N).all())
-    print("Đủ mẫu (cả hai nhóm n >= 30):", "CÓ" if enough else "KHÔNG")
+    print("Enough sample (both groups n >= 30):", "YES" if enough else "NO")
     return 0
 
 

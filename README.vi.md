@@ -19,7 +19,7 @@
 ## Demo & Số liệu chính
 
 - **Hơn 243K** tin đăng trong lần chạy đầy đủ gần nhất
-- **SCD Type 2** lưu lịch sử giá, với **hơn 6.000** tin có nhiều phiên bản được theo dõi
+- **SCD Type 2** lưu lịch sử, với **hơn 2.000** tin có thay đổi thật (trong đó 996 tin đổi giá)
 - **4 Airflow DAG** cho các tầng Bronze, Silver và Gold
 - **3 tab dashboard** và **13 card Metabase** cho phân tích khu vực, xu hướng và phân bố
 
@@ -169,7 +169,7 @@ Số liệu từ lần chạy đầy đủ gần nhất trong môi trường loc
 | Tổng số tin đang theo dõi (còn hiệu lực, trong phạm vi) | **~243,8K** |
 | Giá trung bình/m² toàn TP.HCM | **165,39 triệu/m²** |
 | Giá trung vị/m² toàn TP.HCM | **126,19 triệu/m²** |
-| Số tin có từ 2 phiên bản trở lên (trong đó 996 tin đổi giá) | **6.000+** |
+| Số tin có thay đổi thật (trong đó 996 tin đổi giá) | **2.000+** |
 | Tỷ lệ parse thành công | **100%** (chưa có bản ghi nào trong `parse_quarantine`) |
 | Thời gian chạy trung bình 1 lần DAG 2 hourly (không retry) | **~50 phút** |
 | Thông lượng crawl (stress test 1 tuần treo máy) | **10.000+ URL mới** được phát hiện qua crawl hourly liên tục |
@@ -236,7 +236,7 @@ Xây dựng trên Metabase — 3 tab, 13 card, dùng chung 1 view báo cáo (`go
 
 ## Tầng Analytics
 
-Pipeline trên được mở rộng bằng một tầng analytics chỉ đọc phục vụ BI: ba view PostgreSQL trong schema `analytics` (chỉ dựng trên Gold, không sửa Silver, Gold hay các DAG) và dashboard Metabase 7 tab về mặt bằng giá, premium mặt tiền, gross yield, chiết khấu theo diện tích, đổi giá, độ tin cậy dữ liệu và độ ổn định theo tuần. Dashboard 3 tab, 13 card ở trên không thay đổi. Phần này có README riêng: xem [`analytics/`](analytics/README.md).
+Pipeline trên được mở rộng bằng một tầng analytics chỉ đọc phục vụ BI: ba view PostgreSQL trong schema `analytics` (chỉ dựng trên Gold, không sửa Silver, Gold hay các DAG) và dashboard Metabase 7 tab về mặt bằng giá, premium mặt tiền, gross yield, chiết khấu theo diện tích, đổi giá, độ tin cậy dữ liệu và độ ổn định theo tuần. Dashboard 3 tab, 13 card ở trên không thay đổi. Phần này có README riêng: xem [`analytics/`](analytics/README.vi.md).
 
 ## Điều phối
 
@@ -290,6 +290,8 @@ RealEstateDW/
 │       ├── etl_silver_to_gold.sql
 │       ├── validate_gold_load.sql
 │       └── diagnose_gold_join_loss.sql
+│
+├── tests/                  # Unit test (pytest)
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile                # Airflow 3.3.0 + Java + JDBC driver

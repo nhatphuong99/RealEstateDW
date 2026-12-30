@@ -1,6 +1,6 @@
 # analytics/docs/data_dictionary.md — Data dictionary of the 3 views
 
-> Schema `analytics`, defined in `sql/01_create_base_views.sql`. "Gold" columns are taken as-is from `gold.vw_fact_report`. Metric definitions and rules: `metrics.md`.
+> Schema `analytics`, defined in `analytics/sql/01_create_base_views.sql`. "Gold" columns are taken as-is from `gold.vw_fact_report`. Metric definitions and rules: `metrics.md`.
 
 ## 1. `analytics.vw_listing_latest`
 
