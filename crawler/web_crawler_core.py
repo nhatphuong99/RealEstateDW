@@ -218,7 +218,7 @@ def is_pagination_end(listing_html: str) -> bool:
 def detect_captcha(html: str) -> bool:
     """Detect a CAPTCHA page (status is still 200)."""
     lowered = html.lower()
-    return any(marker in lowered for marker in CAPTCHA_MARKERS)
+    return any(marker.lower() in lowered for marker in CAPTCHA_MARKERS)
 
 
 def classify_fetch_result(result: FetchResult) -> ErrorKind:
