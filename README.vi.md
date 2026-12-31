@@ -167,14 +167,14 @@ Số liệu từ snapshot gần nhất trong môi trường local (crawl đến 
 | Chỉ số | Giá trị |
 |---|---|
 | Tổng số tin đang theo dõi (bán và thuê, trong phạm vi) | **245.000** |
-| Giá trung bình/m² toàn TP.HCM (tin bán) | **176,3 triệu/m²** |
+| Giá trung bình/m² toàn TP.HCM (tin bán) | **176,29 triệu/m²** |
 | Giá trung vị/m² toàn TP.HCM (tin bán) | **132,53 triệu/m²** |
 | Số tin có thay đổi thật (trong đó 996 tin đổi giá) | **2.000+** |
 | Tỷ lệ parse thành công | **100%** (chưa có bản ghi nào trong `parse_quarantine`) |
 | Thời gian chạy trung bình 1 lần DAG 2 hourly (không retry) | **~50 phút** |
 | Thông lượng crawl (stress test 1 tuần treo máy) | **10.000+ URL mới** được phát hiện qua crawl hourly liên tục |
 
-**Phân bố theo loại hình BĐS** (tin trong phạm vi; đo sau khi sửa dữ liệu lịch sử ngày 31/12/2026, nên vài số lệch nhẹ so với ảnh chụp bên dưới):
+**Phân bố theo loại hình BĐS** (tin trong phạm vi):
 
 | Loại hình | Số tin (bán và thuê) | Giá TB/m² (tin bán) |
 |---|---|---|

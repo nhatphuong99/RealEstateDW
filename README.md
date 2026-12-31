@@ -167,14 +167,14 @@ Numbers from the latest local pipeline snapshot (crawled up to 2026-10-04; crawl
 | Metric | Value |
 |---|---|
 | Tracked listings (sale and rent, in scope) | **245,000** |
-| City-wide average price/m² (for sale) | **176.3M VND** |
+| City-wide average price/m² (for sale) | **176.29M VND** |
 | City-wide median price/m² (for sale) | **132.53M VND** |
 | Listings with a real tracked change (996 of them changed price) | **2,000+** |
 | Parse success rate | **100%** (zero records in `parse_quarantine` to date) |
 | Avg. DAG 2 hourly run duration (no retries) | **~50 minutes** |
 | Crawl throughput (1-week idle-state stress test) | **10,000+ new URLs** discovered via continuous hourly crawling |
 
-**Property type breakdown** (in-scope listings; measured after the 2026-12-31 history repair, so a few counts differ slightly from the screenshots below):
+**Property type breakdown** (in-scope listings):
 
 | Property Type | Count (sale and rent) | Avg. price/m² (for sale) |
 |---|---|---|
