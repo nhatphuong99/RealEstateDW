@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS silver.listing_history (
     source_part VARCHAR(50) NOT NULL,
     source_bronze_key TEXT NOT NULL,       -- S3 key that produced this version (debug/trace)
     valid_from TIMESTAMPTZ NOT NULL,        -- SCD2 timestamp = when this version was first crawled
-    valid_to TIMESTAMPTZ,                    -- NULL = never re-crawled a second time to confirm
+    valid_to TIMESTAMPTZ,                    -- NULL = not replaced by a newer version
     is_current BOOLEAN NOT NULL DEFAULT TRUE,
     last_seen_at TIMESTAMPTZ NOT NULL,        -- updated on re-crawl when the hash hasn't changed
 
@@ -200,7 +200,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_listing_history_current       -- guarantees
     ON silver.listing_history (listing_id)
     WHERE is_current;
 
-CREATE INDEX IF NOT EXISTS idx_listing_history_id_valid_from        -- supports LAG() during the SCD2 merge
+CREATE INDEX IF NOT EXISTS idx_listing_history_id_valid_from        -- supports the window functions of the SCD2 merge
     ON silver.listing_history (listing_id, valid_from);
 
 -- Temporary landing zone for one Spark parse batch. Same columns as

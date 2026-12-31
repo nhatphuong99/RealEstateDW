@@ -13,7 +13,7 @@
 | Gold columns: `price_is_negotiable`, `price_is_outlier`, `area_is_undetermined`, `area_is_outlier` | Gold quality flags |
 | Gold columns: `province_new`, `ward_new`, `province_old`, `ward_old`, `district_old`, `street`, `ward_new_map_key`, `district_old_map_key` | District = `district_old`; ward = `ward_new` |
 | Gold columns: `property_type_name`, `listing_type`, `source_name`, `legal_status`, `orientation`, `owner_direct`, `has_dining_room`, `has_kitchen`, `has_rooftop`, `has_car_parking` | The `has_*` flags and `owner_direct` are tri-state: `TRUE` or `NULL`, never a real `FALSE` |
-| Gold columns: `is_current`, `valid_to` | **Unreliable** (SCD2 merge, see `metrics.md` section 6.1); do not use |
+| Gold columns: `is_current`, `valid_to` | Not used. They were wrong for 4,850 listings until the 2026-12-31 repair (`metrics.md` section 6.1) |
 | `deal_type` | `'Cần bán'` → `sale`; `'Cho thuê'` → `rent`; the key that splits sale from rent |
 | `region_group` | `province_old` containing "Bà Rịa" → `brvt_old`; containing "Bình Dương" → `binh_duong_old`; otherwise `hcm_old` |
 | `area_ratio` | `area_m2 / (length_m × width_m)` when `length_m > 0`, `width_m > 0` and length × width ≥ 20 m²; otherwise `NULL` |
@@ -41,7 +41,7 @@
 | `is_cross_source` | `source_name` differs from `prev_source_name` |
 | `price_change_pct` | `(price_vnd − prev_price_vnd) / prev_price_vnd` (ratio, negative = drop); `NULL` if a price is missing |
 
-There is no `valid_to` or `is_current`: both are wrong for 4,850 listings.
+There is no `valid_to` or `is_current`: both were wrong for 4,850 listings when this view was built (repaired on 2026-12-31).
 
 ## 3. `analytics.vw_crawl_coverage`
 

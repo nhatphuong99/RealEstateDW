@@ -141,7 +141,7 @@ Hệ thống theo **kiến trúc Medallion** (Bronze → Silver → Gold), toàn
 
 ## Mô hình dữ liệu
 
-**Tầng Silver** — `listing_history`, bảng SCD Type 2 trong đó mỗi dòng là 1 *phiên bản giá đã quan sát* của 1 tin đăng. Một phiên bản được đóng lại (`valid_to`, `is_current = FALSE`) và mở phiên bản mới khi phát hiện thay đổi ở giá, tình trạng thỏa thuận, trạng thái hết hạn, cờ cảnh báo, hoặc diện tích — theo dõi qua cột `row_hash` tự sinh.
+**Tầng Silver** — `listing_history`, bảng SCD Type 2 trong đó mỗi dòng là 1 *phiên bản giá đã quan sát* của 1 tin đăng. Một phiên bản được đóng lại (`valid_to`, `is_current = FALSE`) và mở phiên bản mới khi phát hiện thay đổi ở giá, tình trạng thỏa thuận, trạng thái hết hạn, cờ cảnh báo, hoặc diện tích — theo dõi qua cột `row_hash` tự sinh. Merge dựng lại các phiên bản trên toàn bộ lịch sử của từng tin bị ảnh hưởng, nên file chứa dữ liệu cũ đến muộn không thay thế phiên bản hiện hành mới hơn.
 
 **Tầng Gold** — Star schema kiểu Kimball, Fact table ở **grain Observation** (1 dòng Fact = 1 phiên bản SCD2 ở Silver, không phải 1 tin đăng):
 
@@ -174,14 +174,14 @@ Số liệu từ snapshot gần nhất trong môi trường local (crawl đến 
 | Thời gian chạy trung bình 1 lần DAG 2 hourly (không retry) | **~50 phút** |
 | Thông lượng crawl (stress test 1 tuần treo máy) | **10.000+ URL mới** được phát hiện qua crawl hourly liên tục |
 
-**Phân bố theo loại hình BĐS** (tin trong phạm vi):
+**Phân bố theo loại hình BĐS** (tin trong phạm vi; đo sau khi sửa dữ liệu lịch sử ngày 31/12/2026, nên vài số lệch nhẹ so với ảnh chụp bên dưới):
 
 | Loại hình | Số tin (bán và thuê) | Giá TB/m² (tin bán) |
 |---|---|---|
-| Nhà mặt tiền | 91.743 | ~253 triệu |
-| Biệt thự, nhà liền kề | 14.515 | ~173 triệu |
-| Nhà trong hẻm | 128.783 | ~131 triệu |
-| Phòng trọ, nhà trọ | 4.066 | ~93 triệu |
+| Nhà mặt tiền | 91.696 | ~253 triệu |
+| Biệt thự, nhà liền kề | 14.570 | ~173 triệu |
+| Nhà trong hẻm | 128.747 | ~131 triệu |
+| Phòng trọ, nhà trọ | 4.094 | ~94 triệu |
 | Căn hộ chung cư | 5.893 | ~67 triệu |
 
 **Tỷ lệ loại tin:** 93,71% Cần bán · 6,29% Cho thuê
@@ -281,13 +281,15 @@ RealEstateDW/
 ├── sql/
 │   ├── schema_full.sql             # DDL đầy đủ: 3 schema, 16 bảng, 2 hàm, 1 view
 │   ├── dashboard_metabase_queries.sql
+│   ├── maintenance/
+│   │   └── repair_scd2_history.sql   # Sửa dữ liệu lịch sử, chạy một lần
 │   └── queries/
 │       ├── merge_scd2_listing_history.sql
 │       ├── etl_silver_to_gold.sql
 │       ├── validate_gold_load.sql
 │       └── diagnose_gold_join_loss.sql
 │
-├── tests/                  # Unit test (pytest)
+├── tests/                  # Unit test + test merge SCD2 trên Postgres (pytest)
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile                # Airflow 3.3.0 + Java + JDBC driver

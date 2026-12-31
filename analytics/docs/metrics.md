@@ -1,6 +1,7 @@
 # analytics/docs/metrics.md — Metrics, filter rules and results
 
 > Snapshot: crawl up to 2026-10-04; figures measured on 2026-10-12 (251,418 Gold rows, 245,000 listings).
+> On 2026-12-31 the SCD2 history was repaired: Gold now has 247,068 rows. Numbers below stay as measured on 2026-10-12; see section 6.1.
 > Sections 1–4 and 6–7: definitions, rules, limitations. Section 5: numbers produced from this project's data. View columns: `data_dictionary.md`; how it was checked: `qa.md`.
 
 ## 1. Principles and units
@@ -156,9 +157,20 @@ Filter rules:
 
 ## 6. Known data issues
 
-### 6.1 SCD2 merge inverted the version order (Silver)
+### 6.1 SCD2 merge inverted the version order (Silver) - fixed on 2026-12-31
 
-A staging row older than every existing row always has a NULL `prev_hash`, so it always becomes a new version; `is_latest` is computed only within the set of change points, so the older row becomes `is_current` while the newer row is closed with `valid_to` < `valid_from`. Trigger: DAG 3 processed the first web file (2026-08-29 17:58) before the first dataset file (20:47). Result: 4,850 listings whose `is_current` is not the latest version (4,828 old dataset versions, 22 old web versions) and 4,350 duplicate-hash versions. Handled in the analytics layer: latest version by `MAX(valid_from)`, duplicate-hash versions dropped. The pipeline is not modified. Possible later fix: recompute `valid_to` / `is_current` over the full history for the affected listings, compare the hash with the following row as well, process Bronze files by `crawl_date`, run a one-off fix script, then rerun Silver → Gold.
+A staging row older than every existing row always has a NULL `prev_hash`, so it always becomes a new version; `is_latest` is computed only within the set of change points, so the older row becomes `is_current` while the newer row is closed with `valid_to` < `valid_from`. Trigger: DAG 3 processed the first web file (2026-08-29 17:58) before the first dataset file (20:47). Result: 4,850 listings whose `is_current` is not the latest version (4,828 old dataset versions, 22 old web versions) and 4,350 duplicate-hash versions. Handled in the analytics layer: latest version by `MAX(valid_from)`, duplicate-hash versions dropped. A late row between two existing versions caused the same problem, not only a row older than all of them.
+
+**Fix (2026-12-31, Issue #1).** `merge_scd2_listing_history.sql` now rebuilds the versions of every listing in the batch over its full history, and `sql/maintenance/repair_scd2_history.sql` repaired the stored data once. After the repair:
+
+| Item | Before | After |
+|---|---|---|
+| Silver and Gold rows | 251,418 | 247,068 |
+| Listings | 245,000 | 245,000 |
+| Rows with `valid_to < valid_from` | 4,850 | 0 |
+| Dataset → web pairs (Q5) | 2,068 | 2,068 |
+
+For duplicates the newest row was kept, because it has the latest title, property type and ward. Remaining limit: Silver stores changes, not every observation, so a late file does not always give the same history as loading in time order; the current version is still correct.
 
 ### 6.2 Price
 
@@ -184,4 +196,4 @@ The system is deliberately switched off when data is not needed (learning projec
 8. Q2: the cell is `ward_new`, so the premium mixes frontage location with house type; `ward_new` includes wards originally from Bình Dương and Bà Rịa - Vũng Tàu, so use the Region filter (default hcm_old). The Khánh Hội ≥100 m² cell has only n = 35 in the alley group.
 9. Q3: the rent sample for townhouses is thin, so no yield conclusion for townhouses. Q4: the all-types view is dominated by alley houses; use CARD 3.
 10. Q5: the sample contains only dataset → web pairs with different hashes (listings the web revisited, mostly refreshed or renewed); it does not represent the market and cannot measure the share of listings that change price. "Price change" is the difference between the price when the dataset saw it and when the web revisited it (14–98 days), with no knowledge of when it changed. Pairs that changed listing type cannot be separated yet (the hash excludes listing type). The extreme tail (48 of 996 pairs) comes from unit-label fixes, listing-type changes and typos. The body of 773 pairs dropping 2–20% has no established cause (real price adjustment or listing refresh), so "price changes come from fixing errors" is not concluded. The rent tab (89 pairs, 20.2% in the tail) should be read with caution. The "/ m²" label error in dataset-only listings has not been measured.
-11. SCD2 merge not fixed (section 6.1).
+11. SCD2 merge fixed on 2026-12-31; one limit remains for late files (section 6.1).
