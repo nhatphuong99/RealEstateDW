@@ -56,7 +56,7 @@ Metabase collection "Analytics" (the dashboard UI is in Vietnamese). The SQL of 
 | Q3 Gross yield | Rental yield by district | hcm_old: alley house 1.99%/year (14 districts); apartment 3.43% (17); frontage house 1.69% (17) | `q3_gross_yield.sql` |
 | Q4 Area discount | Price-per-m² discount by area | Alley house vs the 40–60 m² band: +11.33% (<40 m²), −10.34% (60–100), −23.25% (≥100) | `q4_area_discount.sql` |
 | Q5 Price changes | Do listings revisited by the web change price | Both listing types: 996 pairs with a price change; 84.54% are decreases; p25 / median / p75 = −9.09 / −5.06 / −2.11 (%) | `q5_price_change.sql` |
-| Q6 Reliability | How far can the data be trusted | 17 days with no run; 12 days with partial runs (under 20); 4,350 duplicate-hash versions removed | `q6_reliability.sql` |
+| Q6 Reliability | How far can the data be trusted | 17 days with no run; 12 days with partial runs (under 20); 4,350 duplicate-hash versions removed (0 since the 2026-12-31 repair) | `q6_reliability.sql` |
 | Q7 Weekly stability | Is the weekly price per m² stable | Dataset median 118.75 → 120.19; web 119.23 / 117.00 / 131.91; no market-trend conclusion | `q7_stability.sql` |
 
 How to read them:
@@ -68,7 +68,7 @@ How to read them:
 
 | Issue | Evidence | Handling |
 |---|---|---|
-| SCD2 merge inverted the version order in Silver | 4,850 listings with wrong `is_current` / `valid_to`; 4,350 duplicate-hash versions | Latest version = `MAX(valid_from)`; duplicates dropped in `vw_listing_versions`; pipeline left unchanged (out of scope) |
+| SCD2 merge inverted the version order in Silver | 4,850 listings with wrong `is_current` / `valid_to`; 4,350 duplicate-hash versions | Latest version = `MAX(valid_from)`; duplicates dropped in `vw_listing_versions`. Fixed at the source on 2026-12-31: new merge and a one-off repair of Silver and Gold |
 | Wrong price units and mislabeled listings | Sale < 1M VND/m²: 31 listings; rent ≥ 10M VND/m²/month: 12; rent < 10,000 VND/m²/month: 4 | Excluded by rules R1, R4, R6 |
 | Wrong area (decimal point dropped, or total floor area of multi-storey houses) | 282 listings whose area is about 10× or 100× length × width | Flagged `area_suspect`, excluded from price per m² (R7) |
 | Crawler off when data is not needed | 17 of 40 days with no run, 12 with partial runs | `vw_crawl_coverage` mask on Q6 and Q7; no trend conclusions |

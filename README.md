@@ -141,7 +141,7 @@ The system follows a **Medallion Architecture** (Bronze → Silver → Gold), fu
 
 ## Data Model
 
-**Silver layer** — `listing_history`, an SCD Type 2 table where each row is one *observed price version* of a listing. A version is closed (`valid_to`, `is_current = FALSE`) and a new one opened whenever a change is detected in price, negotiability, expiry status, warning flag, or area — tracked via a generated `row_hash` column.
+**Silver layer** — `listing_history`, an SCD Type 2 table where each row is one *observed price version* of a listing. A version is closed (`valid_to`, `is_current = FALSE`) and a new one opened whenever a change is detected in price, negotiability, expiry status, warning flag, or area — tracked via a generated `row_hash` column. The merge rebuilds versions over the full history of each affected listing, so a file with older data that arrives late never replaces a newer current version.
 
 **Gold layer** — Kimball star schema, **Observation-grain** Fact table (1 fact row = 1 Silver SCD2 version, not 1 listing):
 
@@ -174,14 +174,14 @@ Numbers from the latest local pipeline snapshot (crawled up to 2026-10-04; crawl
 | Avg. DAG 2 hourly run duration (no retries) | **~50 minutes** |
 | Crawl throughput (1-week idle-state stress test) | **10,000+ new URLs** discovered via continuous hourly crawling |
 
-**Property type breakdown** (in-scope listings):
+**Property type breakdown** (in-scope listings; measured after the 2026-12-31 history repair, so a few counts differ slightly from the screenshots below):
 
 | Property Type | Count (sale and rent) | Avg. price/m² (for sale) |
 |---|---|---|
-| Frontage house (Nhà mặt tiền) | 91,743 | ~253M VND |
-| Villa / townhouse (Biệt thự, nhà liền kề) | 14,515 | ~173M VND |
-| Alley house (Nhà trong hẻm) | 128,783 | ~131M VND |
-| Rental room (Phòng trọ, nhà trọ) | 4,066 | ~93M VND |
+| Frontage house (Nhà mặt tiền) | 91,696 | ~253M VND |
+| Villa / townhouse (Biệt thự, nhà liền kề) | 14,570 | ~173M VND |
+| Alley house (Nhà trong hẻm) | 128,747 | ~131M VND |
+| Rental room (Phòng trọ, nhà trọ) | 4,094 | ~94M VND |
 | Apartment (Căn hộ chung cư) | 5,893 | ~67M VND |
 
 **Listing type split:** 93.71% for sale (Cần bán) · 6.29% for rent (Cho thuê)
@@ -281,13 +281,15 @@ RealEstateDW/
 ├── sql/
 │   ├── schema_full.sql             # Full DDL: 3 schemas, 16 tables, 2 functions, 1 view
 │   ├── dashboard_metabase_queries.sql
+│   ├── maintenance/
+│   │   └── repair_scd2_history.sql   # One-off history repair
 │   └── queries/
 │       ├── merge_scd2_listing_history.sql
 │       ├── etl_silver_to_gold.sql
 │       ├── validate_gold_load.sql
 │       └── diagnose_gold_join_loss.sql
 │
-├── tests/                  # Unit tests (pytest)
+├── tests/                  # Unit tests + SCD2 merge tests on Postgres (pytest)
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile               # Airflow 3.3.0 + Java + JDBC driver

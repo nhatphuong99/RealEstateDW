@@ -14,7 +14,7 @@ CREATE SCHEMA IF NOT EXISTS analytics;
 
 -- ---------------------------------------------------------------------------
 -- 1. vw_listing_latest: one row per listing (the row with MAX(valid_from)) plus flags and filter rules.
---    is_current / valid_to are not used: the SCD2 merge can invert them (docs/metrics.md section 6.1).
+--    is_current / valid_to are not used: they were wrong before the 2026-12-31 repair (docs/metrics.md section 6.1).
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW analytics.vw_listing_latest AS
 WITH latest AS (
@@ -89,7 +89,7 @@ FROM step2 AS t;
 
 -- ---------------------------------------------------------------------------
 -- 2. vw_listing_versions: version history without consecutive duplicate hashes.
---    Ordered by valid_from (valid_to / is_current are not trusted).
+--    Ordered by valid_from (valid_to / is_current are not used).
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW analytics.vw_listing_versions AS
 WITH hashed AS (

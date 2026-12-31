@@ -26,6 +26,7 @@ GROUP BY 1
 ORDER BY 2 DESC;
 
 -- BLOCK D: effect of the inverted SCD2 merge: latest version not marked is_current, and valid_to < valid_from
+-- Expected since the 2026-12-31 repair: 0 and 0 (4,850 and 4,850 before it)
 SELECT
     (SELECT COUNT(*)
      FROM analytics.vw_listing_latest AS l
