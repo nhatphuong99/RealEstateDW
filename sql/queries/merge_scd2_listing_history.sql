@@ -1,35 +1,35 @@
 -- ============================================================================
 -- sql/queries/merge_scd2_listing_history.sql
 -- SCD Type 2 merge: silver.listing_staging_batch -> silver.listing_history.
--- Runs after every Spark ETL (Bronze->Silver) writes a batch into staging_batch.
+-- Runs after every Spark ETL (Bronze->Silver) writes a batch into staging.
 --
--- Design: 3 sequential UPDATE/INSERT steps, NOT combined into a single
--- MERGE statement (Postgres's MERGE doesn't handle "close the old row +
--- open a new one" well in one pass).
+-- Versions are rebuilt over the FULL history of every listing in the batch,
+-- not only over the batch rows. A late, older row therefore lands in its
+-- right place and never replaces a newer current version.
 --
--- IMPORTANT: the LAG/LEAD results are materialized ONCE into temp tables
--- (scd2_ordered/scd2_change_points/scd2_same_hash) BEFORE running the 3
--- steps. If each step recomputed its own CTE instead, step 1 would flip
--- is_current on listing_history BEFORE steps 2/3 run -> a CTE recomputed
--- afterward would read data already mutated by step 1. The temp tables
--- avoid this class of bug.
+-- Rows are never deleted: the Gold load only upserts, so a deleted Silver
+-- row would stay in the fact table forever.
 --
--- The whole script runs in a single transaction for atomicity.
+-- Known limit: Silver stores changes, not every observation. If A is seen
+-- twice and a different B arrives late between them, the second A is not
+-- restored as its own version (last_seen_at > valid_to shows this case).
 -- ============================================================================
 
 BEGIN;
 
 -- ----------------------------------------------------------------------
--- Temp table 1: combined (staging + anchor) + prev_hash via LAG()
+-- Temp table 1: old and new rows on one timeline, with a version number.
+-- A temp table because both write steps need the same result.
 -- ----------------------------------------------------------------------
 DROP TABLE IF EXISTS scd2_ordered;
 
 CREATE TEMP TABLE scd2_ordered AS
 WITH combined AS (
-    -- Every NEW observation in this batch (source: the Spark Bronze->Silver ETL)
     SELECT
-        listing_id, listing_url, source_part, source_bronze_key, crawl_date,
-        row_hash, 'staging'::TEXT AS origin,
+        NULL::BIGINT AS listing_key,   -- not in Silver yet
+        'staging'::TEXT AS origin,
+        listing_id, crawl_date, crawl_date AS seen_at, row_hash,
+        listing_url, source_part, source_bronze_key,
         title, listing_type, property_type, posted_date,
         price_vnd, price_raw, price_is_negotiable, price_is_outlier,
         area_m2, area_raw, area_is_undetermined, area_is_outlier,
@@ -43,16 +43,11 @@ WITH combined AS (
 
     UNION ALL
 
-    -- Every version already present in Silver (NOT just is_current), used
-    -- as the "anchor" so LAG() knows the prev_hash for each staging row.
-    -- Full history (not just is_current) is needed for idempotent
-    -- re-runs — if only is_current were used, a staging row matching an
-    -- older version would be misread by LAG() as "first ever appearance",
-    -- creating an incorrect duplicate.
     SELECT
-        listing_id, listing_url, source_part, source_bronze_key,
-        valid_from AS crawl_date,
-        row_hash, 'anchor'::TEXT AS origin,
+        listing_key,
+        'anchor'::TEXT AS origin,
+        listing_id, valid_from AS crawl_date, last_seen_at AS seen_at, row_hash,
+        listing_url, source_part, source_bronze_key,
         title, listing_type, property_type, posted_date,
         price_vnd, price_raw, price_is_negotiable, price_is_outlier,
         area_m2, area_raw, area_is_undetermined, area_is_outlier,
@@ -63,71 +58,66 @@ WITH combined AS (
         address_street_new, address_ward_new, address_province_new,
         address_old_raw, address_ward_old, address_district_old, address_province_old
     FROM silver.listing_history
+    WHERE listing_id IN (SELECT listing_id FROM silver.listing_staging_batch)
+),
+flagged AS (
+    SELECT
+        combined.*,
+        LAG(row_hash) OVER (
+            PARTITION BY listing_id
+            ORDER BY crawl_date, origin   -- on a tie, 'anchor' sorts before 'staging'
+        ) IS DISTINCT FROM row_hash AS is_change
+    FROM combined
 )
 SELECT
-    combined.*,
-    LAG(row_hash) OVER (
+    flagged.*,
+    COUNT(*) FILTER (WHERE is_change) OVER (
         PARTITION BY listing_id
-        ORDER BY crawl_date, origin  -- tie-break: 'anchor' < 'staging' alphabetically -> anchor always comes first on a tied crawl_date
-    ) AS prev_hash
-FROM combined;
+        ORDER BY crawl_date, origin
+    ) AS version_no
+FROM flagged;
 
 -- ----------------------------------------------------------------------
--- Temp table 2: change_points — only STAGING rows whose hash genuinely
--- differs from the immediately preceding row (including vs. the anchor).
--- next_change_crawl_date/is_latest are computed OVER the change_points
--- SUBSET (not the full scd2_ordered), so valid_to jumps straight to the
--- next actual change point, skipping over unchanged observations in between.
+-- Temp table 2: one row per version.
+-- listing_key is NULL when the version has no row in Silver yet.
 -- ----------------------------------------------------------------------
-DROP TABLE IF EXISTS scd2_change_points;
+DROP TABLE IF EXISTS scd2_versions;
 
-CREATE TEMP TABLE scd2_change_points AS
+CREATE TEMP TABLE scd2_versions AS
+WITH grouped AS (
+    SELECT
+        listing_id,
+        version_no,
+        MAX(listing_key) AS listing_key,
+        MIN(crawl_date)  AS valid_from,
+        MAX(seen_at)     AS last_seen_at
+    FROM scd2_ordered
+    GROUP BY listing_id, version_no
+)
 SELECT
-    o.*,
-    LEAD(o.crawl_date) OVER (PARTITION BY o.listing_id ORDER BY o.crawl_date) AS next_change_crawl_date,
-    ROW_NUMBER() OVER (PARTITION BY o.listing_id ORDER BY o.crawl_date DESC) = 1 AS is_latest
-FROM scd2_ordered o
-WHERE o.origin = 'staging'
-  AND o.prev_hash IS DISTINCT FROM o.row_hash;
+    grouped.*,
+    LEAD(valid_from) OVER (PARTITION BY listing_id ORDER BY version_no) AS valid_to
+FROM grouped;
 
 -- ----------------------------------------------------------------------
--- Temp table 3: same_hash_rows — staging rows whose hash did NOT change,
--- only need last_seen_at bumped (no new version).
--- ----------------------------------------------------------------------
-DROP TABLE IF EXISTS scd2_same_hash;
-
-CREATE TEMP TABLE scd2_same_hash AS
-SELECT listing_id, MAX(crawl_date) AS max_crawl_date
-FROM scd2_ordered
-WHERE origin = 'staging'
-  AND prev_hash IS NOT DISTINCT FROM row_hash
-GROUP BY listing_id;
-
--- ----------------------------------------------------------------------
--- Step 1: close out the is_current version being replaced (only for
--- listing_ids with a hash change in this batch). valid_to = that
--- listing_id's FIRST change point.
+-- Step 1: update versions that already have a row. Must run before step 2:
+-- the unique index allows only one is_current row per listing_id.
 -- ----------------------------------------------------------------------
 UPDATE silver.listing_history h
-SET valid_to = cp.first_change_crawl_date,
-    is_current = FALSE
-FROM (
-    SELECT listing_id, MIN(crawl_date) AS first_change_crawl_date
-    FROM scd2_change_points
-    GROUP BY listing_id
-) cp
-WHERE h.listing_id = cp.listing_id
-  AND h.is_current;
+SET valid_from   = v.valid_from,
+    valid_to     = v.valid_to,
+    is_current   = (v.valid_to IS NULL),
+    last_seen_at = v.last_seen_at
+FROM scd2_versions v
+WHERE h.listing_key = v.listing_key;
 
 -- ----------------------------------------------------------------------
--- Step 2: insert every change point as a new version.
--- is_current is TRUE only for the most recent change point (is_latest) of
--- each listing_id; valid_to = next_change_crawl_date (NULL for the latest
--- version). row_hash is NOT inserted (GENERATED STORED, computed by Postgres).
+-- Step 2: insert versions that have no row yet, using the row that opened
+-- the version. row_hash is a generated column, so it is not inserted.
 -- ----------------------------------------------------------------------
 INSERT INTO silver.listing_history (
-    listing_id, listing_url, source_part, source_bronze_key,
-    valid_from, valid_to, is_current, last_seen_at,
+    listing_id, valid_from, valid_to, is_current, last_seen_at,
+    listing_url, source_part, source_bronze_key,
     title, listing_type, property_type, posted_date,
     price_vnd, price_raw, price_is_negotiable, price_is_outlier,
     area_m2, area_raw, area_is_undetermined, area_is_outlier,
@@ -139,34 +129,22 @@ INSERT INTO silver.listing_history (
     address_old_raw, address_ward_old, address_district_old, address_province_old
 )
 SELECT
-    listing_id, listing_url, source_part, source_bronze_key,
-    crawl_date AS valid_from,
-    next_change_crawl_date AS valid_to,
-    is_latest AS is_current,
-    crawl_date AS last_seen_at,
-    title, listing_type, property_type, posted_date,
-    price_vnd, price_raw, price_is_negotiable, price_is_outlier,
-    area_m2, area_raw, area_is_undetermined, area_is_outlier,
-    length_m, width_m, street_width_m, floors, bedrooms,
-    orientation, legal_status,
-    has_dining_room, has_kitchen, has_rooftop, has_car_parking, owner_direct,
-    is_expired, has_warning,
-    address_street_new, address_ward_new, address_province_new,
-    address_old_raw, address_ward_old, address_district_old, address_province_old
-FROM scd2_change_points;
-
--- ----------------------------------------------------------------------
--- Step 3: bump last_seen_at for listing_ids whose hash did NOT change in
--- this batch (no new version inserted, just confirms the latest crawl time).
--- ----------------------------------------------------------------------
-UPDATE silver.listing_history h
-SET last_seen_at = s.max_crawl_date
-FROM scd2_same_hash s
-WHERE h.listing_id = s.listing_id
-  AND h.is_current
-  AND s.max_crawl_date > h.last_seen_at;
+    v.listing_id, v.valid_from, v.valid_to, (v.valid_to IS NULL), v.last_seen_at,
+    o.listing_url, o.source_part, o.source_bronze_key,
+    o.title, o.listing_type, o.property_type, o.posted_date,
+    o.price_vnd, o.price_raw, o.price_is_negotiable, o.price_is_outlier,
+    o.area_m2, o.area_raw, o.area_is_undetermined, o.area_is_outlier,
+    o.length_m, o.width_m, o.street_width_m, o.floors, o.bedrooms,
+    o.orientation, o.legal_status,
+    o.has_dining_room, o.has_kitchen, o.has_rooftop, o.has_car_parking, o.owner_direct,
+    o.is_expired, o.has_warning,
+    o.address_street_new, o.address_ward_new, o.address_province_new,
+    o.address_old_raw, o.address_ward_old, o.address_district_old, o.address_province_old
+FROM scd2_versions v
+JOIN scd2_ordered o
+    ON  o.listing_id = v.listing_id
+    AND o.version_no = v.version_no
+    AND o.is_change
+WHERE v.listing_key IS NULL;
 
 COMMIT;
-
--- Temp tables (scd2_ordered/scd2_change_points/scd2_same_hash) are dropped
--- automatically when the psql/connection session ends — no manual DROP needed.
