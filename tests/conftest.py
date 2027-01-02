@@ -22,6 +22,14 @@ def conn():
     connection.autocommit = True
     with connection.cursor() as cur:
         cur.execute((ROOT / "sql" / "schema_full.sql").read_text(encoding="utf-8"))
-        cur.execute("TRUNCATE silver.listing_history, silver.listing_staging_batch")
+        cur.execute("TRUNCATE silver.listing_history, silver.listing_staging_batch, gold.fact_listing_price")
+    yield connection
+    connection.close()
+
+
+@pytest.fixture
+def load_conn(conn):
+    """Second connection without autocommit, passed to load_gold()."""
+    connection = psycopg2.connect(TEST_DSN)
     yield connection
     connection.close()
