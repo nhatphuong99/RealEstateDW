@@ -10,8 +10,9 @@ from parser.silver_to_gold_io import load_gold
 
 
 def add_listing(conn, listing_id, area_m2,
-                valid_from="2026-09-01", valid_to=None, is_current=True):
-    """Insert one version of a listing (5 billion VND) into Silver."""
+                valid_from="2026-09-01", valid_to=None, is_current=True,
+                price_vnd=5_000_000_000, price_is_outlier=False):
+    """Insert one version of a listing into Silver (5 billion VND by default)."""
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -19,14 +20,24 @@ def add_listing(conn, listing_id, area_m2,
                 listing_id, listing_url, source_part, source_bronze_key,
                 valid_from, valid_to, is_current,
                 last_seen_at, title, listing_type, property_type,
-                posted_date, price_vnd, area_m2
+                posted_date, price_vnd, price_is_outlier, area_m2
             )
             VALUES (%s, 'url', 'part', 'bronze/web/test',
                     %s, %s, %s,
                     '2026-09-01', 'title', 'type', 'house',
-                    '2026-09-01', 5000000000, %s)
+                    '2026-09-01', %s, %s, %s)
             """,
-            (listing_id, valid_from, valid_to, is_current, area_m2),
+            (listing_id, valid_from, valid_to, is_current,
+             price_vnd, price_is_outlier, area_m2),
+        )
+
+
+def delete_from_silver(conn, listing_id):
+    """Delete a listing from Silver; Gold keeps its old rows."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM silver.listing_history WHERE listing_id = %s",
+            (listing_id,),
         )
 
 
@@ -89,3 +100,56 @@ def test_valid_history_is_loaded(conn, load_conn):
 
     # assert
     assert read_gold_ids(conn) == [101, 101]
+
+
+def test_leftover_gold_row_is_blocked(conn, load_conn):
+    # arrange: Gold holds a listing that no longer exists in Silver
+    add_listing(conn, 101, 50)
+    add_listing(conn, 102, 60)
+    load_gold(load_conn)
+    delete_from_silver(conn, 102)
+
+    # act
+    with pytest.raises(RuntimeError, match="row_count_match"):
+        load_gold(load_conn)
+
+    # assert
+    assert read_gold_ids(conn) == [101, 102]
+
+
+def test_two_current_versions_are_blocked(conn, load_conn):
+    # arrange: the same listing comes back with a new listing_key
+    add_listing(conn, 101, 50)
+    load_gold(load_conn)
+    delete_from_silver(conn, 101)
+    add_listing(conn, 101, 50)
+
+    # act
+    with pytest.raises(RuntimeError, match="is_current_unique_per_listing"):
+        load_gold(load_conn)
+
+    # assert
+    assert read_gold_ids(conn) == [101]
+
+
+def test_unflagged_extreme_price_is_blocked(conn, load_conn):
+    # arrange: 8 billion VND per m2, not flagged
+    add_listing(conn, 101, 10, price_vnd=80_000_000_000)
+
+    # act
+    with pytest.raises(RuntimeError, match="price_per_m2_extreme_all_flagged"):
+        load_gold(load_conn)
+
+    # assert
+    assert read_gold_ids(conn) == []
+
+
+def test_flagged_extreme_price_is_loaded(conn, load_conn):
+    # arrange: same price, but flagged as an outlier
+    add_listing(conn, 101, 10, price_vnd=80_000_000_000, price_is_outlier=True)
+
+    # act
+    load_gold(load_conn)
+
+    # assert
+    assert read_gold_ids(conn) == [101]
