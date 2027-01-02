@@ -47,6 +47,7 @@ The repository includes dashboard and Airflow screenshots under [`assets/`](asse
   - [Orchestration](#orchestration)
   - [Project Structure](#project-structure)
   - [Getting Started](#getting-started)
+    - [Running the tests](#running-the-tests)
   - [Author](#author)
 
 ---
@@ -293,6 +294,7 @@ RealEstateDW/
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile               # Airflow 3.3.0 + Java + JDBC driver
+├── requirements-dev.txt    # requirements.txt + pytest
 └── requirements.txt
 ```
 
@@ -324,6 +326,16 @@ psql -h localhost -p 5433 -U dw_admin -d real_estate_dw -f sql/schema_full.sql
 The private bulk seed dataset and its CDN endpoint are intentionally omitted from this repository. To reproduce the full historical load, provide equivalent parquet input and configure the dataset settings in `.env`; otherwise use the included crawler samples to validate the downstream pipeline.
 
 `dataset_loader` is not runnable from the repository alone because its historical seed input is private. Use it only after supplying that input separately.
+
+### Running the tests
+
+The database tests need a throwaway Postgres on port 5434. They empty its tables, so never point them at the real warehouse.
+
+```bash
+docker run -d --name postgres-scd2-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=real_estate_dw -p 127.0.0.1:5434:5432 postgres:16
+pip install -r requirements-dev.txt
+python -m pytest tests -v
+```
 
 ## Author
 

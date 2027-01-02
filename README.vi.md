@@ -47,6 +47,7 @@ Repository có screenshot dashboard và Airflow trong thư mục [`assets/`](ass
   - [Điều phối](#điều-phối)
   - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
   - [Hướng dẫn chạy thử](#hướng-dẫn-chạy-thử)
+    - [Chạy test](#chạy-test)
   - [Tác giả](#tác-giả)
 
 ---
@@ -293,6 +294,7 @@ RealEstateDW/
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile                # Airflow 3.3.0 + Java + JDBC driver
+├── requirements-dev.txt    # requirements.txt + pytest
 └── requirements.txt
 ```
 
@@ -324,6 +326,16 @@ psql -h localhost -p 5433 -U dw_admin -d real_estate_dw -f sql/schema_full.sql
 Bộ dữ liệu seed lịch sử private và CDN endpoint tương ứng được cố ý lược bỏ khỏi repository. Để chạy đầy đủ luồng historical load, cần cung cấp parquet tương đương và cấu hình các biến dataset trong `.env`; nếu không, hãy dùng các file mẫu từ web crawler để kiểm tra các bước downstream.
 
 `dataset_loader` không thể chạy chỉ với repository này vì input lịch sử là private. Chỉ sử dụng DAG này sau khi cung cấp input riêng.
+
+### Chạy test
+
+Các test về database cần một Postgres dùng tạm ở cổng 5434. Test sẽ xóa sạch các bảng trong đó, nên không bao giờ trỏ vào warehouse thật.
+
+```bash
+docker run -d --name postgres-scd2-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=real_estate_dw -p 127.0.0.1:5434:5432 postgres:16
+pip install -r requirements-dev.txt
+python -m pytest tests -v
+```
 
 ## Tác giả
 
