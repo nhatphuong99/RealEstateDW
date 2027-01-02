@@ -82,6 +82,27 @@ check_area_within_sanitized_bounds AS (
     WHERE area_m2 IS NOT NULL
       AND NOT area_is_outlier
       AND (area_m2 < 3 OR area_m2 > 10000)
+),
+check_version_dates AS (
+    -- Versions of a listing must be continuous: each one ends exactly when
+    -- the next one starts, and only the last one is current. Catches
+    -- late-arriving batches that close the wrong version.
+    SELECT
+        'version_dates_continuous' AS check_name,
+        '0' AS expected,
+        COUNT(*)::TEXT AS actual,
+        COUNT(*) = 0 AS passed
+    FROM (
+        SELECT
+            valid_to,
+            is_current,
+            LEAD(valid_from) OVER (
+                PARTITION BY listing_id ORDER BY valid_from, listing_key
+            ) AS next_valid_from
+        FROM gold.fact_listing_price
+    ) versions
+    WHERE valid_to IS DISTINCT FROM next_valid_from
+       OR is_current <> (valid_to IS NULL)
 )
 SELECT * FROM check_row_count
 UNION ALL
@@ -91,4 +112,6 @@ SELECT * FROM check_fk_not_null
 UNION ALL
 SELECT * FROM check_price_per_m2_flagged
 UNION ALL
-SELECT * FROM check_area_within_sanitized_bounds;
+SELECT * FROM check_area_within_sanitized_bounds
+UNION ALL
+SELECT * FROM check_version_dates;

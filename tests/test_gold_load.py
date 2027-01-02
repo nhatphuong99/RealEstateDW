@@ -9,21 +9,24 @@ import pytest
 from parser.silver_to_gold_io import load_gold
 
 
-def add_listing(conn, listing_id, area_m2):
-    """Insert one current listing (5 billion VND) into Silver."""
+def add_listing(conn, listing_id, area_m2,
+                valid_from="2026-09-01", valid_to=None, is_current=True):
+    """Insert one version of a listing (5 billion VND) into Silver."""
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO silver.listing_history (
                 listing_id, listing_url, source_part, source_bronze_key,
-                valid_from, last_seen_at, title, listing_type, property_type,
+                valid_from, valid_to, is_current,
+                last_seen_at, title, listing_type, property_type,
                 posted_date, price_vnd, area_m2
             )
             VALUES (%s, 'url', 'part', 'bronze/web/test',
-                    '2026-09-01', '2026-09-01', 'title', 'type', 'house',
+                    %s, %s, %s,
+                    '2026-09-01', 'title', 'type', 'house',
                     '2026-09-01', 5000000000, %s)
             """,
-            (listing_id, area_m2),
+            (listing_id, valid_from, valid_to, is_current, area_m2),
         )
 
 
@@ -59,3 +62,30 @@ def test_bad_row_keeps_previous_gold(conn, load_conn):
 
     # assert: Gold is unchanged
     assert read_gold_ids(conn) == [101]
+
+
+def test_reversed_dates_are_blocked(conn, load_conn):
+    # arrange: the older version is wrongly marked as current
+    add_listing(conn, 101, 50, valid_from="2026-09-01")
+    add_listing(conn, 101, 50, valid_from="2026-09-10",
+                valid_to="2026-09-01", is_current=False)
+
+    # act
+    with pytest.raises(RuntimeError, match="version_dates_continuous"):
+        load_gold(load_conn)
+
+    # assert
+    assert read_gold_ids(conn) == []
+
+
+def test_valid_history_is_loaded(conn, load_conn):
+    # arrange: two continuous versions of one listing
+    add_listing(conn, 101, 50, valid_from="2026-09-01",
+                valid_to="2026-09-10", is_current=False)
+    add_listing(conn, 101, 50, valid_from="2026-09-10")
+
+    # act
+    load_gold(load_conn)
+
+    # assert
+    assert read_gold_ids(conn) == [101, 101]
