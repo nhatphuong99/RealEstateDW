@@ -107,7 +107,7 @@ Hệ thống theo **kiến trúc Medallion** (Bronze → Silver → Gold), toàn
      +---------------------------------+
      | DAG 4 - silver_to_gold          |
      | ETL SQL full-refresh idempotent |
-     | + tự động validate sau khi load |
+     | + 6 check trước khi COMMIT      |
      +---------------------------------+
                       |
                       v
@@ -158,7 +158,7 @@ Hệ thống theo **kiến trúc Medallion** (Bronze → Silver → Gold), toàn
 | **DAG 1** — `dataset_loader` | Nạp một lần bộ dữ liệu lịch sử private | Chạy tay | Dynamic task mapping, resumable qua `pipeline.dataset_part_state` |
 | **DAG 2** — `web_crawler` | Crawl trực tiếp alonhadat.com.vn liên tục | `@hourly` | State machine crawl loop, pool proxy xoay vòng, buffer checkpoint ra S3, tự phục hồi khi crash |
 | **DAG 3** — `bronze_to_silver` | Parse HTML thô thành trường có cấu trúc, merge vào lịch sử SCD2 | Do DAG 1/2 trigger | PySpark `mapPartitions`, cách ly (quarantine) bản ghi không parse được thay vì làm fail cả batch |
-| **DAG 4** — `silver_to_gold` | Nạp star schema và validate tính toàn vẹn dữ liệu | Do DAG 3 trigger | Transaction SQL full-refresh idempotent + 5 check tự động sau khi load |
+| **DAG 4** — `silver_to_gold` | Nạp star schema và validate tính toàn vẹn dữ liệu | Do DAG 3 trigger | Transaction SQL full-refresh idempotent + 6 check trước khi COMMIT |
 
 ## Kết quả & Số liệu thực tế
 
@@ -191,13 +191,13 @@ Số liệu từ snapshot gần nhất trong môi trường local (crawl đến 
 - **Thiết kế phân tầng, dễ test:** tách logic nghiệp vụ khỏi Postgres, S3, HTTP và Spark qua các module `*_core.py` / `*_io.py` cùng interface được inject.
 - **Ingestion có thể resume:** trạng thái crawler và dữ liệu Bronze đã buffer hỗ trợ khôi phục sau khi run bị gián đoạn.
 - **Load warehouse tin cậy:** SQL idempotent, lịch sử SCD Type 2 và Gold transaction giúp retry an toàn.
-- **Kiểm soát chất lượng dữ liệu:** bản ghi lỗi được quarantine, outlier được gắn cờ và các check sau load tự động kiểm tra row count, key và giá trị đã sanitize.
+- **Kiểm soát chất lượng dữ liệu:** bản ghi lỗi được quarantine, outlier được gắn cờ, và các check tự động kiểm tra số dòng, khóa, giá trị đã sanitize và ngày của các phiên bản trước khi COMMIT mỗi lần nạp Gold.
 
 ## Chất lượng & độ tin cậy dữ liệu
 
 - **Cách ly, không crash:** HTML không parse được được đưa vào `parse_quarantine` kèm HTML gốc và lý do lỗi — batch tiếp tục xử lý thay vì fail toàn bộ.
 - **Gắn cờ outlier thay vì xóa:** giá/diện tích vượt ngưỡng hợp lý được gắn cờ (`price_is_outlier`, `area_is_outlier`) thay vì âm thầm loại bỏ, giữ nguyên khả năng quan sát bất thường cho analyst.
-- **Validate tự động sau mỗi lần load:** 5 check chạy sau mỗi lần nạp Gold (khớp số dòng với Silver, mỗi tin chỉ 1 dòng `is_current`, khóa ngoại không NULL, outlier đã được gắn cờ đầy đủ, diện tích nằm trong ngưỡng đã sanitize) — check nào fail sẽ làm fail task Airflow thay vì âm thầm đẩy dữ liệu sai.
+- **Check trước khi COMMIT:** bước nạp Gold và 6 check nằm chung một transaction (khớp số dòng với Silver, mỗi tin chỉ 1 dòng `is_current`, khóa ngoại không NULL, outlier đã được gắn cờ đầy đủ, diện tích nằm trong ngưỡng đã sanitize, ngày của các phiên bản nối liền nhau). Check nào fail thì hủy cả lần nạp, Gold giữ dữ liệu cũ và task Airflow fail.
 - **Có công cụ chẩn đoán sẵn:** 1 query chẩn đoán riêng chỉ ra chính xác JOIN dimension nào đang làm rớt dòng khi số dòng không khớp, thay vì phải đoán.
 
 ## Dashboard
@@ -289,7 +289,7 @@ RealEstateDW/
 │       ├── validate_gold_load.sql
 │       └── diagnose_gold_join_loss.sql
 │
-├── tests/                  # Unit test + test merge SCD2 trên Postgres (pytest)
+├── tests/                  # Unit test + test merge SCD2 và nạp Gold trên Postgres (pytest)
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile                # Airflow 3.3.0 + Java + JDBC driver
