@@ -1,7 +1,7 @@
 # analytics/docs/metrics.md — Metrics, filter rules and results
 
 > Snapshot: crawl up to 2026-10-04; figures measured on 2026-10-12 (251,418 Gold rows, 245,000 listings).
-> On 2026-12-31 the SCD2 history was repaired: Gold now has 247,068 rows. Numbers below stay as measured on 2026-10-12; see section 6.1.
+> On 2026-12-31 the SCD2 history was repaired: Gold now has 247,068 rows (section 6.1). The recheck on 2027-01-02 (`qa/recheck_after_repair.sql`) gave the same numbers, except the repaired items marked in section 5.1.
 > Sections 1–4 and 6–7: definitions, rules, limitations. Section 5: numbers produced from this project's data. View columns: `data_dictionary.md`; how it was checked: `qa.md`.
 
 ## 1. Principles and units
@@ -43,7 +43,7 @@
 | Q3 | Gross yield = 12 × median monthly rent price per m² ÷ median sale price per m². Cell = `region_group` × `district_old` × property type, both sale and rent n ≥ 30; apartment, frontage house, alley house only; an area-level estimate, not the same asset. Headline = median yield of the qualifying cells | Investors: choosing district and property type to rent out |
 | Q4 | Discount = median(group) ÷ median(base group `2_40_60`) − 1, sale only (hard-coded `deal_type = 'sale'`), within the same property type × district; both the group and the base group n ≥ 30. Headline = median discount of the qualifying cells | Buyers, brokers: choosing an area band, price-per-m² gap |
 | Q5 | Pair of previous version (dataset) → next version (web) of the same `listing_id` in `vw_listing_versions`, both prices > 0. Price change when the two prices differ; pct = (new price − old price) ÷ old price, computed in SQL; statistics hidden when n < 30; suspect pairs are not removed because percentiles are robust to tails. Listing type comes from the latest version. Gold only, so there is **no** "% of listings that change price" (it needs a denominator from Silver) | Brokers, sellers: the expected drop when a listing is refreshed; no market inference |
-| Q6 | Number of days with no run and with partial runs (`vw_crawl_coverage`), duplicate-hash versions removed, DAG 2 stop reasons, `is_expired` by source | Dashboard owner: which days and sources not to interpret; where to fix the pipeline first |
+| Q6 | Number of days with no run and with partial runs (`vw_crawl_coverage`), duplicate-hash versions in Gold (expected 0), DAG 2 stop reasons, `is_expired` by source | Dashboard owner: which days and sources not to interpret; where to fix the pipeline first |
 | Q7 | Median sale price per m² by ISO week, two sources as separate series, not joined; weeks containing a day with a missing crawl are flagged | Reader: whether the price moves abnormally (not a market trend) |
 
 ## 3. Filter rules (R1–R9)
@@ -59,7 +59,7 @@
 | R5 | Rent, price ≥ 1 billion/month | Separate segment `is_commercial_building`, not in `is_analysis_ready` | 104 | 18/20 are real commercial buildings |
 | R6 | Rent, price per m² < 10,000 | Exclude (`rent_ppm2_lt_10k`) | 4 | Checked by hand, 4/4 listings |
 | R7 | `area_ratio = area_m2 / (length_m × width_m)` in [8, 12) or [80, 120), only when length × width ≥ 20 m² (below 20 m² the dimensions are fake) | Flag `area_suspect`, exclude from price per m² | 282 | Dropped decimal point, or `area_m2` is the total floor area of a multi-storey house |
-| R8 | `row_hash` equals the previous version's | Excluded from `vw_listing_versions` | 4,350 | SCD2 merge inverted the order (section 6.1) |
+| R8 | `row_hash` equals the previous version's | Excluded from `vw_listing_versions` | 4,350 (0 since the repair) | SCD2 merge inverted the order (section 6.1) |
 | R9 | Day with no run at all | `is_missing_day` mask | 17/40 days | Section 6.4 |
 
 R1–R7 counts: latest version, `is_usable`. R8 counts over all Gold rows; R9 over `vw_crawl_coverage`. A rent `price_vnd` is VND/month; the rent price per m² of commercial buildings may be computed on land area, so it is not comparable with residential. Gold's `price_is_outlier` flag (> 5 billion/m²) protects sale listings but not rent listings, hence R4–R6.
@@ -101,15 +101,15 @@ Filter rules:
 
 ### 5.1 Gold and the three views (snapshot 2026-10-04, after the second pipeline run)
 
-| Item | Value |
-|---|---|
-| Gold rows | 251,418 |
-| Listings (= `vw_listing_latest` rows) | 245,000 (dataset 226,929, web 18,071) |
-| `vw_listing_versions` rows | 247,068 (= Gold − 4,350) |
-| Duplicate-hash versions (R8) | 4,350, all from the web source |
-| Latest version that is not `is_current` | 4,850 |
-| Rows with `valid_to < valid_from` | 4,850 |
-| `row_hash` recomputed vs Silver | 0 mismatches over 247,068 rows |
+| Item | Measured 2026-10-12 | After the repair (2027-01-02) |
+|---|---|---|
+| Gold rows | 251,418 | 247,068 |
+| Listings (= `vw_listing_latest` rows) | 245,000 (dataset 226,929, web 18,071) | 245,000 (same split) |
+| `vw_listing_versions` rows | 247,068 (= Gold − 4,350) | 247,068 (= Gold) |
+| Duplicate-hash versions (R8) | 4,350, all from the web source | 0 |
+| Latest version that is not `is_current` | 4,850 | 0 |
+| Rows with `valid_to < valid_from` | 4,850 | 0 |
+| `row_hash` recomputed vs Silver | 0 mismatches over 247,068 rows | 0 mismatches over 247,068 rows |
 
 ### 5.2 Flags and filter rules (measured 2026-10-12)
 
@@ -136,7 +136,7 @@ Filter rules:
 - **Q2** (median premium of qualifying cells). hcm_old: 258 cells, 89 wards, 50.81%; by area band: <40 m² 72.19 (22 cells); 40–60 49.07 (67); 60–100 47.89 (83); ≥100 54.83 (86). Without the region filter: 280 cells, 101 wards, 50.1%. Top 5 cells: Khánh Hội ≥100 m² 347.33% (n 59 / 35; median 469.23 vs 104.90 million/m²; median area 160 m² vs 133 m²; no `ultra_prime`); Sài Gòn 40–60 285.69%; Sài Gòn ≥100 279.11%; Vĩnh Hội ≥100 236.06%; Xóm Chiếu 60–100 225.97%.
 - **Q3** (median gross yield by district). hcm_old: apartment 17 districts 3.43%; frontage house 17 districts 1.69%; alley house 14 districts 1.99% (1.67–2.86). Without the region filter: apartment 19 districts 3.23% (2.34–4.87); frontage house 18 districts 1.68% (1.07–2.31); alley house 15 districts 1.95% (1.61–2.86).
 - **Q4** (median discount vs the 40–60 m² band; <40 / 60–100 / ≥100). All property types: +9.7 / −5.8 / −13.0 (37 / 59 / 51 cells). Alley house: +11.33 / −10.34 / −23.25 (20 / 23 / 23 cells). Frontage house: +1.29 / −3.27 / −9.4 (17 / 20 / 20). Villa −13.77 / −13.24 (4 / 4 cells); apartment −1.27 / +33.39 (12 / 4 cells): apartments ≥100 m² and villas have only 4 cells, so no conclusion is drawn.
-- **Q6.** 17 days with no run, 12 days with partial runs, 4,350 duplicate-hash versions (run counts and stop reasons in 5.3).
+- **Q6.** 17 days with no run, 12 days with partial runs, 0 duplicate-hash versions since the repair (4,350 before it; run counts and stop reasons in 5.3).
 - **Q7** (alley house, hcm_old, median million/m² by week). Dataset 06-29 → 07-27: 118.75; 123.41; 121.88; 120.31; 120.19; ±8% band around the dataset series: 109.25–133.28. Web 08-24 → 09-07: 119.23; 117.00; 131.91 (n 1,335 / 1,275 / 573), within the band; the +12.7% jump in the 09-07 week belongs to a week flagged for missing crawl days. Web week 08-31 (all property types): median down 11.8% (126.32 → 111.40) because the old-HCM share fell from 98.1% to 67.1%, not because of price; filtering alley house + hcm_old leaves only −1.9%.
 
 ### 5.5 Q5: price changes of listings the web revisited
