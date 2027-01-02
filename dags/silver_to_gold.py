@@ -33,6 +33,3 @@ with DAG(
 ) as dag:
     # One task on purpose: load and checks must share one transaction.
     task(task_id="run_gold_load")(run_gold_load)()
-
-    # Explicit >> chaining — both functions return None, no XCom passed between them.
-    run_gold_load

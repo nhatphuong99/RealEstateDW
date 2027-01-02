@@ -10,7 +10,8 @@ FROM analytics.vw_crawl_coverage;
 SELECT COUNT(*) FILTER (WHERE is_partial_day) AS ngay_partial
 FROM analytics.vw_crawl_coverage;
 
--- CARD 3 "Version trùng hash đã loại": duplicate-hash versions removed = Gold rows - vw_listing_versions rows (Number)
+-- CARD 3 "Version trùng hash trong Gold (mong đợi 0)": Gold rows - vw_listing_versions rows (Number)
+-- 4,350 before the 2026-12-31 repair. Kept so the problem is visible if it ever comes back.
 SELECT
     (SELECT COUNT(*) FROM gold.vw_fact_report)
   - (SELECT COUNT(*) FROM analytics.vw_listing_versions) AS version_trung_hash;

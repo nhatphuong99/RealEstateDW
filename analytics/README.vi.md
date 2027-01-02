@@ -57,7 +57,7 @@ Metabase collection "Analytics". SQL từng card nằm ở `sql/cards/`, đúng 
 | Q3 Gross yield | Yield cho thuê theo quận | hcm_old: nhà trong hẻm 1,99%/năm (14 quận); căn hộ 3,43% (17); nhà mặt tiền 1,69% (17) | `q3_gross_yield.sql` |
 | Q4 Diện tích | Chiết khấu giá/m² theo diện tích | Nhà trong hẻm so với nhóm 40–60 m²: +11,33% (<40 m²), −10,34% (60–100), −23,25% (≥100) | `q4_area_discount.sql` |
 | Q5 Đổi giá | Listing được web gặp lại có đổi giá không | Cả hai loại tin: 996 cặp đổi giá; 84,54% là giảm; p25 / median / p75 = −9,09 / −5,06 / −2,11 (%) | `q5_price_change.sql` |
-| Q6 Độ tin cậy | Dữ liệu đáng tin đến đâu | 17 ngày không có lần chạy; 12 ngày chạy thiếu (dưới 20 lần); 4.350 version trùng hash đã loại (còn 0 sau khi sửa dữ liệu ngày 31/12/2026) | `q6_reliability.sql` |
+| Q6 Độ tin cậy | Dữ liệu đáng tin đến đâu | 17 ngày không có lần chạy; 12 ngày chạy thiếu (dưới 20 lần); 0 version trùng hash trong Gold (4.350 trước khi sửa dữ liệu ngày 31/12/2026) | `q6_reliability.sql` |
 | Q7 Ổn định theo tuần | Giá/m² theo tuần có ổn định không | Dataset median 118,75 → 120,19; web 119,23 / 117,00 / 131,91; không kết luận xu hướng thị trường | `q7_stability.sql` |
 
 Cách đọc đúng:
