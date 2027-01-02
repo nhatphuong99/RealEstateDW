@@ -1,6 +1,8 @@
 -- ============================================================================
 -- sql/queries/etl_silver_to_gold.sql
--- ETL Silver -> Gold: idempotent full-refresh, runs in a single transaction.
+-- ETL Silver -> Gold: idempotent full-refresh.
+-- No BEGIN/COMMIT here: parser/silver_to_gold_io.py owns the transaction,
+-- so it can run the checks first and roll back if any of them fails.
 -- "Full-refresh" = every run scans the ENTIRE silver.listing_history, not
 -- incremental by time. NOT truncate-and-reload (no TRUNCATE here) — the 5
 -- Dims are insert-only via ON CONFLICT DO NOTHING (surrogate keys stay
@@ -22,14 +24,12 @@
 -- NOT NULL DEFAULT ''. If a string column is ever genuinely NULL
 -- (regression/legacy data), skipping the COALESCE would make the INSERT
 -- raise a NOT NULL violation -> aborts the whole 6-step transaction ->
--- fact_listing_price drops to 0 rows even though Silver has plenty of
--- data (the "row_count_match: expected=N, actual=0" symptom). COALESCE
+-- nothing is loaded and Gold keeps the rows of the previous run. COALESCE
 -- turns that hard failure into one valid ''/'' dim row instead — it won't
 -- crash the batch, but data can still be off; use
 -- diagnose_gold_join_loss.sql to investigate if needed.
 -- ============================================================================
 
-BEGIN;
 
 -- ----------------------------------------------------------------------
 -- 1. DIM_DATE - continuous calendar, spanning the min to max posted_date in Silver
@@ -190,4 +190,4 @@ ON CONFLICT (listing_key) DO UPDATE SET
     has_warning                                      = EXCLUDED.has_warning,
     is_expired                                        = EXCLUDED.is_expired;
 
-COMMIT;
+

@@ -12,7 +12,7 @@ import pendulum
 from airflow import DAG
 from airflow.decorators import task
 
-from parser.silver_to_gold_io import run_etl_silver_to_gold, validate_gold_load
+from parser.silver_to_gold_io import run_gold_load
 
 default_args = {
     "owner": "phuong",
@@ -31,10 +31,8 @@ with DAG(
     default_args=default_args,
     tags=["gold", "etl", "dag4"],
 ) as dag:
-    # No Spark involved -> no need for max_active_tis_per_dag.
-    # No .expand() needed: just a single full-refresh SQL transaction.
-    run_etl = task(task_id="run_etl_silver_to_gold")(run_etl_silver_to_gold)()
-    validate = task(task_id="validate_gold_load")(validate_gold_load)()
+    # One task on purpose: load and checks must share one transaction.
+    task(task_id="run_gold_load")(run_gold_load)()
 
     # Explicit >> chaining — both functions return None, no XCom passed between them.
-    run_etl >> validate
+    run_gold_load

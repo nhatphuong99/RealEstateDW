@@ -47,6 +47,7 @@ The repository includes dashboard and Airflow screenshots under [`assets/`](asse
   - [Orchestration](#orchestration)
   - [Project Structure](#project-structure)
   - [Getting Started](#getting-started)
+    - [Running the tests](#running-the-tests)
   - [Author](#author)
 
 ---
@@ -107,7 +108,7 @@ The system follows a **Medallion Architecture** (Bronze → Silver → Gold), fu
      +-----------------------------------+
      | DAG 4 - silver_to_gold            |
      | ETL SQL full-refresh idempotent   |
-     | + automated validation after load |
+     | + 6 checks before COMMIT          |
      +-----------------------------------+
                        |
                        v
@@ -158,7 +159,7 @@ The system follows a **Medallion Architecture** (Bronze → Silver → Gold), fu
 | **DAG 1** — `dataset_loader` | One-time load of the private historical seed dataset | Manual trigger | Dynamic task mapping, resumable via `pipeline.dataset_part_state` |
 | **DAG 2** — `web_crawler` | Continuous incremental crawl of alonhadat.com.vn | `@hourly` | State-machine crawl loop with rotating proxy pool, checkpointed buffering to S3, crash-safe recovery |
 | **DAG 3** — `bronze_to_silver` | Parses raw HTML into structured fields, merges into SCD2 history | Triggered by DAG 1/2 | PySpark `mapPartitions`, quarantines unparseable records instead of failing the batch |
-| **DAG 4** — `silver_to_gold` | Loads the star schema and validates data integrity | Triggered by DAG 3 | Full-refresh idempotent SQL transaction + 5 automated post-load checks |
+| **DAG 4** — `silver_to_gold` | Loads the star schema and validates data integrity | Triggered by DAG 3 | Full-refresh idempotent SQL transaction + + 6 checks before COMMIT |
 
 ## Results & Metrics
 
@@ -191,13 +192,13 @@ Numbers from the latest local pipeline snapshot (crawled up to 2026-10-04; crawl
 - **Layered and testable design:** business logic is separated from database, S3, HTTP, and Spark integrations through `*_core.py` / `*_io.py` modules and injected interfaces.
 - **Resumable ingestion:** crawler state and buffered Bronze output support recovery after interrupted runs.
 - **Reliable warehouse loading:** idempotent SQL, SCD Type 2 history, and transactional Gold loading make retries safe.
-- **Data quality controls:** malformed records are quarantined, outliers are flagged, and automated post-load checks validate row counts, keys, and sanitized values.
+- **Data quality controls:** malformed records are quarantined, outliers are flagged, and automated checks validate row counts, keys, sanitized values, and version dates before each Gold load is committed.
 
 ## Data Quality & Reliability
 
 - **Quarantine, don't crash:** unparseable HTML is routed to `parse_quarantine` with the original HTML and a reason — the batch keeps processing instead of failing wholesale.
 - **Outlier flagging over deletion:** prices/areas outside plausible bounds are flagged (`price_is_outlier`, `area_is_outlier`) rather than silently dropped, preserving analyst visibility into anomalies.
-- **Automated post-load validation:** 5 checks run after every Gold load (row-count parity with Silver, `is_current` uniqueness per listing, non-null foreign keys, outlier-flag completeness, sanitized-area bounds) — a failed check fails the Airflow task instead of silently shipping bad data.
+- **Checks before COMMIT:** the Gold load and its 6 checks share one transaction (row-count parity with Silver, `is_current` uniqueness per listing, non-null foreign keys, outlier-flag completeness, sanitized-area bounds, continuous version dates). If any check fails, the load is rolled back, Gold keeps the previous data, and the Airflow task fails.
 - **Built-in diagnostics:** a dedicated diagnostic query pinpoints exactly which dimension join is dropping rows when row counts don't match, instead of guessing.
 
 ## Dashboard
@@ -289,10 +290,11 @@ RealEstateDW/
 │       ├── validate_gold_load.sql
 │       └── diagnose_gold_join_loss.sql
 │
-├── tests/                  # Unit tests + SCD2 merge tests on Postgres (pytest)
+├── tests/                  # Unit tests + SCD2 merge and Gold load tests on Postgres (pytest)
 │
 ├── docker-compose.yaml     # Airflow + PostgreSQL (x2) + Redis + Metabase
 ├── Dockerfile               # Airflow 3.3.0 + Java + JDBC driver
+├── requirements-dev.txt    # requirements.txt + pytest
 └── requirements.txt
 ```
 
@@ -324,6 +326,16 @@ psql -h localhost -p 5433 -U dw_admin -d real_estate_dw -f sql/schema_full.sql
 The private bulk seed dataset and its CDN endpoint are intentionally omitted from this repository. To reproduce the full historical load, provide equivalent parquet input and configure the dataset settings in `.env`; otherwise use the included crawler samples to validate the downstream pipeline.
 
 `dataset_loader` is not runnable from the repository alone because its historical seed input is private. Use it only after supplying that input separately.
+
+### Running the tests
+
+The database tests need a throwaway Postgres on port 5434. They empty its tables, so never point them at the real warehouse.
+
+```bash
+docker run -d --name postgres-scd2-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=real_estate_dw -p 127.0.0.1:5434:5432 postgres:16
+pip install -r requirements-dev.txt
+python -m pytest tests -v
+```
 
 ## Author
 

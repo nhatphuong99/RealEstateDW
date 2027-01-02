@@ -1,21 +1,19 @@
 -- ============================================================================
 -- sql/queries/validate_gold_load.sql
--- Validation run after etl_silver_to_gold.sql.
+-- Checks run by load_gold() right after etl_silver_to_gold.sql, on the same
+-- connection and before COMMIT, so they see the rows that are not saved yet.
 --
--- Returns 1 row per check (check_name, expected, actual, passed). The
--- caller (parser/silver_to_gold_io.py::validate_gold_load()) reads every
--- row and raises RuntimeError listing which checks have passed=FALSE —
--- Airflow marks the task failed instead of silently passing on bad Gold data.
+-- Returns 1 row per check (check_name, expected, actual, passed). If any
+-- check has passed=FALSE, load_gold() rolls back and raises RuntimeError:
+-- Gold keeps the previous data and Airflow marks the task failed.
 --
--- If check_row_count fails (especially actual=0): run
--- sql/queries/diagnose_gold_join_loss.sql to find out exactly which JOIN
--- (or schema drift) is dropping rows, instead of guessing.
+-- If row_count_match fails, see sql/queries/diagnose_gold_join_loss.sql.
 -- ============================================================================
 
 WITH check_row_count AS (
-    -- COUNT(fact) must match COUNT(silver) exactly — immediately surfaces
-    -- a dropped-row JOIN in the Fact (e.g. dim_source returning NULL) or
-    -- the whole transaction being aborted.
+    -- COUNT(fact) must match COUNT(silver) exactly. Catches rows dropped by
+    -- a JOIN, and Gold rows that no longer exist in Silver (upsert never
+    -- deletes them).
     SELECT
         'row_count_match' AS check_name,
         (SELECT COUNT(*) FROM silver.listing_history)::TEXT AS expected,
@@ -82,6 +80,27 @@ check_area_within_sanitized_bounds AS (
     WHERE area_m2 IS NOT NULL
       AND NOT area_is_outlier
       AND (area_m2 < 3 OR area_m2 > 10000)
+),
+check_version_dates AS (
+    -- Versions of a listing must be continuous: each one ends exactly when
+    -- the next one starts, and only the last one is current. Catches
+    -- late-arriving batches that close the wrong version.
+    SELECT
+        'version_dates_continuous' AS check_name,
+        '0' AS expected,
+        COUNT(*)::TEXT AS actual,
+        COUNT(*) = 0 AS passed
+    FROM (
+        SELECT
+            valid_to,
+            is_current,
+            LEAD(valid_from) OVER (
+                PARTITION BY listing_id ORDER BY valid_from, listing_key
+            ) AS next_valid_from
+        FROM gold.fact_listing_price
+    ) versions
+    WHERE valid_to IS DISTINCT FROM next_valid_from
+       OR is_current <> (valid_to IS NULL)
 )
 SELECT * FROM check_row_count
 UNION ALL
@@ -91,4 +110,6 @@ SELECT * FROM check_fk_not_null
 UNION ALL
 SELECT * FROM check_price_per_m2_flagged
 UNION ALL
-SELECT * FROM check_area_within_sanitized_bounds;
+SELECT * FROM check_area_within_sanitized_bounds
+UNION ALL
+SELECT * FROM check_version_dates;

@@ -26,61 +26,45 @@ _ETL_SQL_PATH = _PROJECT_ROOT / "sql" / "queries" / "etl_silver_to_gold.sql"
 _VALIDATE_SQL_PATH = _PROJECT_ROOT / "sql" / "queries" / "validate_gold_load.sql"
 
 
-def run_etl_silver_to_gold() -> None:
-    """Steps 1-2 — run etl_silver_to_gold.sql verbatim (it wraps its own
-    BEGIN;...COMMIT;), so conn must be autocommit=True to avoid nesting
-    transactions.
+def load_gold(conn) -> None:
+    """Load Gold and run the checks in one transaction."""
+    etl_sql = _ETL_SQL_PATH.read_text(encoding="utf-8")
+    validate_sql = _VALIDATE_SQL_PATH.read_text(encoding="utf-8")
 
-    A single idempotent full-refresh transaction — a failure at any step
-    rolls back everything. If row_count_match FAILs with actual=0, run
-    diagnose_gold_join_loss.sql to pinpoint the cause.
-    """
-    t0 = time.perf_counter()
-    sql_text = _ETL_SQL_PATH.read_text(encoding="utf-8")
-
-    conn = psycopg2.connect(get_postgres_dsn())
-    conn.autocommit = True
     try:
         with conn.cursor() as cur:
-            cur.execute(sql_text)
-        logger.info(
-            "[TIMING] run_etl_silver_to_gold: %.1fs", time.perf_counter() - t0
-        )
-    finally:
-        conn.close()
-
-
-def validate_gold_load() -> None:
-    """Step 3 — run validate_gold_load.sql (5 checks: row_count_match,
-    is_current_unique_per_listing, fact_fk_not_null,
-    price_per_m2_extreme_all_flagged, area_within_sanitized_bounds), raises
-    RuntimeError listing exactly which checks failed — so Airflow marks the
-    task failed instead of silently passing on bad Gold data.
-    """
-    sql_text = _VALIDATE_SQL_PATH.read_text(encoding="utf-8")
-
-    conn = psycopg2.connect(get_postgres_dsn())
-    conn.autocommit = True  # read-only, no write transaction needed
-    try:
-        with conn.cursor() as cur:
-            cur.execute(sql_text)
+            cur.execute(etl_sql)
+            cur.execute(validate_sql)
             rows = cur.fetchall()
+
+        failed_checks = [
+            f"  - {check_name}: expected={expected}, actual={actual}"
+            for check_name, expected, actual, passed in rows
+            if not passed
+        ]
+
+        if failed_checks:
+            raise RuntimeError(
+                f"load_gold failed "
+                f"({len(failed_checks)}/{len(rows)} checks did not pass):\n"
+                + "\n".join(failed_checks)
+                + "\n\nIf row_count_match is off, run "
+                "sql/queries/diagnose_gold_join_loss.sql to pinpoint the exact cause."
+            )
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def run_gold_load() -> None:
+    """Open the warehouse connection and load Gold (called by DAG 4)."""
+    start = time.perf_counter()
+    conn = psycopg2.connect(get_postgres_dsn())
+
+    try:
+        load_gold(conn)
+        logger.info("[TIMING] run_gold_load: %.1fs", time.perf_counter() - start)
     finally:
         conn.close()
-
-    failed_checks = [
-        f"  - {check_name}: expected={expected}, actual={actual}"
-        for check_name, expected, actual, passed in rows
-        if not passed
-    ]
-
-    if failed_checks:
-        raise RuntimeError(
-            f"validate_gold_load failed "
-            f"({len(failed_checks)}/{len(rows)} checks did not pass):\n"
-            + "\n".join(failed_checks)
-            + "\n\nIf row_count_match is off (especially actual=0), run "
-            "sql/queries/diagnose_gold_join_loss.sql to pinpoint the exact cause."
-        )
-
-    logger.info("[VALIDATE] All %d checks passed.", len(rows))
