@@ -1,13 +1,12 @@
 -- ============================================================================
 -- sql/queries/diagnose_gold_join_loss.sql
--- DIAGNOSTIC TOOL — run when validate_gold_load reports row_count_match is
--- off (especially actual=0). Counts, per dimension, how many
--- silver.listing_history rows fail to join in etl_silver_to_gold.sql's
--- step 6, so you know exactly which JOIN is dropping rows instead of
--- guessing.
+-- DIAGNOSTIC TOOL: run when load_gold() reports that row_count_match is off.
+-- Counts, per dimension, how many silver.listing_history rows fail to join
+-- in step 6 of etl_silver_to_gold.sql, to show which JOIN drops rows.
 --
--- USAGE: run after etl_silver_to_gold.sql has finished (steps 1-5 already
--- loaded the Dims). Any dim with "orphan_count" > 0 is where to look.
+-- USAGE: a failed load also rolls back the new Dim rows, so run everything
+-- in one transaction: BEGIN, etl_silver_to_gold.sql, this file, ROLLBACK.
+-- Otherwise new Dim values are wrongly counted as orphans.
 -- ============================================================================
 
 -- 1. How many Silver rows fail to match gold.dim_location?

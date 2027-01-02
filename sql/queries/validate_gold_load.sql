@@ -1,21 +1,19 @@
 -- ============================================================================
 -- sql/queries/validate_gold_load.sql
--- Validation run after etl_silver_to_gold.sql.
+-- Checks run by load_gold() right after etl_silver_to_gold.sql, on the same
+-- connection and before COMMIT, so they see the rows that are not saved yet.
 --
--- Returns 1 row per check (check_name, expected, actual, passed). The
--- caller (parser/silver_to_gold_io.py::validate_gold_load()) reads every
--- row and raises RuntimeError listing which checks have passed=FALSE —
--- Airflow marks the task failed instead of silently passing on bad Gold data.
+-- Returns 1 row per check (check_name, expected, actual, passed). If any
+-- check has passed=FALSE, load_gold() rolls back and raises RuntimeError:
+-- Gold keeps the previous data and Airflow marks the task failed.
 --
--- If check_row_count fails (especially actual=0): run
--- sql/queries/diagnose_gold_join_loss.sql to find out exactly which JOIN
--- (or schema drift) is dropping rows, instead of guessing.
+-- If row_count_match fails, see sql/queries/diagnose_gold_join_loss.sql.
 -- ============================================================================
 
 WITH check_row_count AS (
-    -- COUNT(fact) must match COUNT(silver) exactly — immediately surfaces
-    -- a dropped-row JOIN in the Fact (e.g. dim_source returning NULL) or
-    -- the whole transaction being aborted.
+    -- COUNT(fact) must match COUNT(silver) exactly. Catches rows dropped by
+    -- a JOIN, and Gold rows that no longer exist in Silver (upsert never
+    -- deletes them).
     SELECT
         'row_count_match' AS check_name,
         (SELECT COUNT(*) FROM silver.listing_history)::TEXT AS expected,
